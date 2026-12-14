@@ -22,8 +22,18 @@
  * offline from the cache. Last, the update banner «Доступна новая версия
  * сайта» with a simulated navigator.serviceWorker: a waiting worker,
  * «Обновить» (SKIP_WAITING, one reload, plans kept, the toast after it),
- * «Позже», a newer manifest without a waiting worker (the full refresh), the
- * first install and offline (no banner).
+ * «Позже», a newer manifest without a new sw.js on the server (a toast,
+ * nothing dropped), no service workers (a reload), the first install and
+ * offline (no banner), the full refresh of the failure notice refused
+ * without an answer from the server. Then the update mode against workers
+ * sharing one CacheStorage, on fake timers where it waits: the network dies
+ * right after «Обновить» (30 s, the old release keeps working and opens
+ * offline), the network drops while the new files download (the staging
+ * cache goes, the old cache stays), the new release installs (the old cache
+ * goes only after its start), the new release fails to start (rollback with
+ * a toast), and a connection that never answers (the app opens from the
+ * cache at once, a lost file and a start without an offline copy end after
+ * the timeouts).
  * Prints what it checked and exits non-zero if anything failed.
  * Usage: node tools/check_ui.js
  */
@@ -59,12 +69,15 @@ let consoleErrors = []; // console.error calls of the current page
  * only the first `keep` bytes under the full Content-Length — a response cut
  * in transit — `times` times (Infinity: always); `net.flip[path]` does the
  * same with one byte changed and the length kept; `net.offline` fails every
- * request, `net.replace[path]` serves other content. `net.log` records the
- * paths asked for, with their query.
+ * request, `net.hang` leaves every request without an answer (a connection
+ * that is up but dead; a function of the path picks the requests),
+ * `net.dropAfter = n` serves n more requests and then
+ * goes offline, `net.replace[path]` serves other content. `net.log` records
+ * the paths asked for, with their query.
  */
-const net = { cut: {}, flip: {}, replace: {}, offline: false, log: [] };
+const net = { cut: {}, flip: {}, replace: {}, offline: false, hang: false, dropAfter: null, log: [] };
 function resetNet() {
-  Object.assign(net, { cut: {}, flip: {}, replace: {}, offline: false, log: [] });
+  Object.assign(net, { cut: {}, flip: {}, replace: {}, offline: false, hang: false, dropAfter: null, log: [] });
 }
 function sitePath(url) {
   const u = new URL(url, BASE);
@@ -79,6 +92,11 @@ function takeFault(table, file) {
 function network(url) {
   const file = sitePath(url);
   net.log.push(file + new URL(url, BASE).search);
+  if (net.dropAfter !== null) {
+    if (net.dropAfter <= 0) net.offline = true;
+    else net.dropAfter -= 1;
+  }
+  if (net.hang === true || (net.hang && net.hang(file))) return new Promise(() => {});
   if (net.offline) return Promise.reject(new TypeError('network is offline'));
   const full = path.join(site, file);
   if (!fs.existsSync(full) || !fs.statSync(full).isFile()) return Promise.resolve(new Response('not found', { status: 404 }));
@@ -111,17 +129,59 @@ class SiteLoader extends ResourceLoader {
 }
 
 /**
+ * Timers that run only when the walk moves them on with advance(ms): a page
+ * or a worker given this clock waits out 30 seconds of its own time at once.
+ */
+function fakeClock() {
+  let now = 0;
+  let seq = 0;
+  const timers = new Map();
+  const add = (fn, ms, every) => {
+    seq += 1;
+    timers.set(seq, { at: now + Math.max(0, +ms || 0), fn, every });
+    return seq;
+  };
+  const drain = () => new Promise((resolve) => setTimeout(resolve, 10));
+  return {
+    setTimeout: (fn, ms) => add(fn, ms, 0),
+    setInterval: (fn, ms) => add(fn, ms, Math.max(1, +ms || 0)),
+    clearTimeout: (id) => timers.delete(id),
+    clearInterval: (id) => timers.delete(id),
+    async advance(ms) {
+      const end = now + ms;
+      for (;;) {
+        await drain();
+        let next = null;
+        for (const entry of timers) if (entry[1].at <= end && (!next || entry[1].at < next[1].at)) next = entry;
+        if (!next) break;
+        const [id, timer] = next;
+        now = timer.at;
+        if (timer.every) timer.at = now + timer.every;
+        else timers.delete(id);
+        timer.fn();
+      }
+      now = end;
+      await drain();
+    },
+  };
+}
+
+/**
  * Run sw.js against an in-memory CacheStorage and `network`, through its
  * install and activate steps; returns { caches, installed, handle(url) }.
  * `installed` is false when the install step failed. `options.waits` stops
  * after install, as a worker does while an older one controls the pages:
- * message(data) delivers a page's postMessage, `skipped` counts the calls of
- * self.skipWaiting(), onSkip(fn) runs fn on each, activate() runs the
- * activate step.
+ * message(data, ports) delivers a page's postMessage and resolves once the
+ * worker has handled it, `skipped` counts the calls of self.skipWaiting(),
+ * onSkip(fn) runs fn on each, activate() runs the activate step.
+ * `options.source` runs another sw.js (a release built by the walk),
+ * `options.caches` shares a CacheStorage between workers of one origin,
+ * `options.clock` gives the worker the timers of fakeClock.
  */
 async function startWorker(options = {}) {
   const listeners = {};
-  const caches = memoryCaches();
+  const caches = options.caches || memoryCaches();
+  const timers = options.clock || { setTimeout, clearTimeout };
   let skipped = 0;
   let onSkip = null;
   const self = {
@@ -137,11 +197,13 @@ async function startWorker(options = {}) {
     clients: { claim: () => Promise.resolve() },
   };
   const context = vm.createContext({
-    self, caches, Response, Headers, Request, URL, console,
-    crypto: nodeCrypto.webcrypto,
+    self, caches, Response, Headers, Request, URL, console, AbortController,
+    setTimeout: timers.setTimeout, clearTimeout: timers.clearTimeout,
+    // Node's webcrypto takes only its own realm's buffers; a body the worker assembled is copied over.
+    crypto: { subtle: { digest: (alg, data) => nodeCrypto.webcrypto.subtle.digest(alg, Uint8Array.from(new Uint8Array(data))) } },
     fetch: (input) => network(new URL(typeof input === 'string' ? input : input.url, self.location).href),
   });
-  vm.runInContext(fs.readFileSync(path.join(site, 'sw.js'), 'utf8'), context);
+  vm.runInContext(options.source || fs.readFileSync(path.join(site, 'sw.js'), 'utf8'), context);
   async function run(type) {
     let wait = Promise.resolve();
     listeners[type]({ waitUntil: (p) => (wait = p) });
@@ -162,7 +224,11 @@ async function startWorker(options = {}) {
     get skipped() {
       return skipped;
     },
-    message: (data) => listeners.message({ data }),
+    message: (data, ports) => {
+      let wait = Promise.resolve();
+      listeners.message({ data, ports: ports || [], waitUntil: (p) => (wait = p) });
+      return wait;
+    },
     onSkip: (fn) => {
       onSkip = fn;
     },
@@ -174,7 +240,7 @@ async function startWorker(options = {}) {
     },
   };
 }
-/** A CacheStorage kept in memory, enough for sw.js: open, keys, delete; put and match with ignoreSearch. */
+/** A CacheStorage kept in memory, enough for sw.js: open, has, keys, delete; put and match with ignoreSearch. */
 function memoryCaches() {
   const stores = new Map();
   const keyOf = (req, ignoreSearch) => {
@@ -202,15 +268,16 @@ function memoryCaches() {
       if (!stores.has(name)) stores.set(name, cache());
       return Promise.resolve(stores.get(name));
     },
+    has: (name) => Promise.resolve(stores.has(name)),
     keys: () => Promise.resolve([...stores.keys()]),
     delete: (name) => Promise.resolve(stores.delete(name)),
   };
 }
 
-/** Wait until `cond()` holds; fails the run after about five seconds. */
+/** Wait until `cond()` holds (it may return a promise); fails the run after about five seconds. */
 async function until(cond, what) {
   for (let i = 0; i < 1000; i++) {
-    if (cond()) return;
+    if (await cond()) return;
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
   throw new Error('timed out waiting for ' + what);
@@ -229,8 +296,9 @@ async function settle() {
  * `options.serviceWorker` becomes navigator.serviceWorker (see
  * serviceWorkerContainer), `options.session` is written to sessionStorage as
  * stored strings (the tab a reload keeps), `options.offline` starts the page
- * with navigator.onLine false. Resolves once start-up has settled, ready or
- * failed.
+ * with navigator.onLine false, `options.clock` gives the page the timers of
+ * fakeClock. Resolves once start-up has settled, ready or failed — or at
+ * once with `options.noWait`, for a start that waits on the clock.
  */
 async function boot(seed, raw, options = {}) {
   // Each page keeps its own lists, so a late error of the previous page is not counted here.
@@ -255,12 +323,24 @@ async function boot(seed, raw, options = {}) {
       };
       w.fetch = (url) => request(new URL(url, w.location.href).href);
       w.TextDecoder = util.TextDecoder;
-      const crypto = options.subtle === false ? { getRandomValues: (a) => nodeCrypto.webcrypto.getRandomValues(a) } : nodeCrypto.webcrypto;
+      const getRandomValues = (a) => nodeCrypto.webcrypto.getRandomValues(a);
+      // Node's webcrypto takes only its own realm's buffers; a body the page assembled is copied over.
+      const subtle = { digest: (alg, data) => nodeCrypto.webcrypto.subtle.digest(alg, Uint8Array.from(new Uint8Array(data))) };
+      const crypto = options.subtle === false ? { getRandomValues } : { getRandomValues, subtle };
       Object.defineProperty(w, 'crypto', { configurable: true, value: crypto });
       for (const [key, value] of Object.entries(raw || {})) w.localStorage.setItem(key, value);
       for (const [key, value] of Object.entries(options.session || {})) w.sessionStorage.setItem(key, value);
       if (options.serviceWorker) Object.defineProperty(w.navigator, 'serviceWorker', { configurable: true, value: options.serviceWorker });
       if (options.offline) Object.defineProperty(w.navigator, 'onLine', { configurable: true, get: () => false });
+      if (options.clock) {
+        for (const name of ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval']) w[name] = options.clock[name];
+      }
+      // jsdom has no MessageChannel; a reply posted to port2 reaches port1.onmessage on a later turn, as in a browser.
+      w.MessageChannel = function MessageChannel() {
+        const port1 = { onmessage: null };
+        const port2 = { postMessage: (data) => Promise.resolve().then(() => port1.onmessage && port1.onmessage({ data })) };
+        return { port1, port2 };
+      };
       w.matchMedia = () => ({ matches: false, addListener() {}, addEventListener() {} });
       w.scrollTo = () => {};
       w.Element.prototype.scrollIntoView = function () {};
@@ -279,6 +359,7 @@ async function boot(seed, raw, options = {}) {
   window = dom.window;
   doc = window.document;
   main = doc.getElementById('main');
+  if (options.noWait) return;
   await until(() => window.CookbookBoot && window.CookbookBoot.status !== 'loading', 'start-up');
   if (window.COOKBOOK && window.COOKBOOK.recipes) recipeByTitle = Object.fromEntries(window.COOKBOOK.recipes.map((r) => [r.title, r]));
 }
@@ -1162,11 +1243,15 @@ resetNet();
    * `waiting` already waits. newRelease(w) plays the browser installing a new
    * sw.js while the page runs (updatefound, then «installed», and it waits);
    * firstInstall(w) the first visit's install, which activates at once and
-   * takes control. A waiting worker's postMessage reaches its sw.js; when
-   * sw.js calls skipWaiting the worker activates and takes control of the
-   * page (controllerchange), as in a browser.
+   * takes control. registration.update() asks the network for sw.js (so it
+   * hangs or fails with it) and, when `next` (a function starting a worker
+   * with startWorker) is set, installs that release in the background:
+   * updatefound, then «installed» and waiting, or «redundant» when its
+   * install failed. A worker's postMessage reaches its sw.js with the ports;
+   * when sw.js calls skipWaiting the worker activates and takes control of
+   * the page (controllerchange), as in a browser.
    */
-  const serviceWorkerContainer = ({ active = null, waiting = null } = {}) => {
+  const serviceWorkerContainer = ({ active = null, waiting = null, next = null } = {}) => {
     const events = () => {
       const fns = {};
       return {
@@ -1174,26 +1259,46 @@ resetNet();
         fire: (type) => (fns[type] || []).forEach((fn) => fn({})),
       };
     };
-    const container = Object.assign(events(), { controller: null, registered: 0, updates: 0, unregistered: 0, sent: [] });
+    const container = Object.assign(events(), { controller: null, registered: 0, updates: 0, unregistered: 0, sent: [], next });
     const registration = Object.assign(events(), {
       installing: null, waiting: null, active: null,
       update: () => {
         container.updates += 1;
-        return Promise.resolve();
+        if (!container.next) return Promise.resolve();
+        return network(BASE + 'sw.js').then(() => {
+          const start = container.next;
+          container.next = null;
+          const w = view(null, 'installing');
+          registration.installing = w;
+          registration.fire('updatefound');
+          start().then((sworker) => {
+            bind(w, sworker);
+            registration.installing = null;
+            if (sworker.installed) registration.waiting = w;
+            w.state = sworker.installed ? 'installed' : 'redundant';
+            w.fire('statechange');
+          });
+        });
       },
       unregister: () => {
         container.unregistered += 1;
         return Promise.resolve(true);
       },
     });
+    /** The worker the page sees; `sworker` (from startWorker) may come later, once its install ran. */
     const view = (sworker, state) => {
       const w = Object.assign(events(), {
         state,
-        postMessage: (data) => {
+        postMessage: (data, ports) => {
           container.sent.push(data);
-          sworker.message(data);
+          w.sworker.message(data, ports);
         },
       });
+      if (sworker) bind(w, sworker);
+      return w;
+    };
+    const bind = (w, sworker) => {
+      w.sworker = sworker;
       sworker.onSkip(() => sworker.activate().then(() => {
         if (registration.waiting === w) registration.waiting = null;
         registration.active = w;
@@ -1202,7 +1307,6 @@ resetNet();
         container.controller = w;
         container.fire('controllerchange');
       }));
-      return w;
     };
     if (active) container.controller = registration.active = view(active, 'activated');
     if (waiting) registration.waiting = view(waiting, 'installed');
@@ -1239,6 +1343,7 @@ resetNet();
   };
   const banner = () => doc.getElementById('update-banner');
   const bannerShown = () => !banner().hidden;
+  const updateScreen = () => doc.querySelector('.update-mode');
   const toastText = () => doc.getElementById('toast').textContent;
   // location.reload() is a navigation, which jsdom reports as not implemented: each report is one reload.
   const reloads = () => pageErrors.filter((e) => /Not implemented: navigation/.test(e)).length;
@@ -1258,18 +1363,36 @@ resetNet();
   const serverManifest = (version) => Buffer.from(JSON.stringify({ ...manifest, version }));
   const label = (version) => version.replace(/-([0-9a-f]+)$/, ' · $1');
   /**
-   * The files of a previous release OLD that a page needs to start: boot.js,
-   * data/recipes.js and a manifest naming them; the page chunks are unchanged.
+   * Another release `version` of the site, built from the files on disk:
+   * { files, source, FILES }. `files` are the files that differ — boot.js,
+   * data/recipes.js and a manifest naming them, and with `breakApp` an app.js
+   * that throws while it starts; the page chunks are unchanged. `source` is
+   * its sw.js, whose FILES lists them; serve `files` from the network while
+   * that worker installs.
    */
-  const OLD = '2026-01-01-000000';
-  const oldRelease = () => {
-    const bootFile = fs.readFileSync(path.join(site, 'boot.js'), 'utf8');
-    const bootOld = bootFile.replace(`var APP_VERSION = '${manifest.version}';`, `var APP_VERSION = '${OLD}';`);
-    const recipesOld = Buffer.from(fs.readFileSync(path.join(site, 'data/recipes.js'), 'utf8').split(manifest.version).join(OLD));
-    if (bootOld === bootFile) throw new Error('boot.js does not carry the version ' + manifest.version);
-    const old = { ...manifest, version: OLD, files: { ...manifest.files, 'data/recipes.js': { bytes: recipesOld.length, sha256: sha256(recipesOld) } } };
-    return { 'boot.js': Buffer.from(bootOld), 'data/recipes.js': recipesOld, 'data/manifest.json': Buffer.from(JSON.stringify(old)) };
+  const buildRelease = (version, { breakApp = false } = {}) => {
+    const files = {};
+    const listed = {};
+    const put = (rel, body) => {
+      files[rel] = body;
+      listed[rel] = { bytes: body.length, sha256: sha256(body) };
+    };
+    const disk = (rel) => fs.readFileSync(path.join(site, rel), 'utf8');
+    const bootFile = disk('boot.js');
+    const bootOther = bootFile.replace(`var APP_VERSION = '${manifest.version}';`, `var APP_VERSION = '${version}';`);
+    if (bootOther === bootFile) throw new Error('boot.js does not carry the version ' + manifest.version);
+    put('boot.js', Buffer.from(bootOther));
+    put('data/recipes.js', Buffer.from(disk('data/recipes.js').split(manifest.version).join(version)));
+    if (breakApp) put('app.js', Buffer.from(disk('app.js').replace("'use strict';", "'use strict';\n  throw new Error('this release is broken');")));
+    put('data/manifest.json', Buffer.from(JSON.stringify({ ...manifest, version, files: { ...manifest.files, 'data/recipes.js': listed['data/recipes.js'] } })));
+    const FILES = { ...swFiles, ...listed };
+    const source = sw.replace(/^var CACHE = .*;$/m, () => `var CACHE = 'cookbook-${version}';`)
+      .replace(/^var FILES = .*;$/m, () => `var FILES = ${JSON.stringify(FILES)};`);
+    return { files, source, FILES };
   };
+  /** The files of a previous release OLD that a page needs to start. */
+  const OLD = '2026-01-01-000000';
+  const oldRelease = () => buildRelease(OLD).files;
 
   // sw.js: a worker that installs while an older one runs waits; «?latest=» goes past the cache.
   resetNet();
@@ -1314,7 +1437,7 @@ resetNet();
   await until(() => reloads() === 1, 'the reload');
   container.fire('controllerchange');
   await tick();
-  expect(JSON.stringify(container.sent) === '[{"type":"SKIP_WAITING"}]' && release.skipped === 1 && container.controller === fresh &&
+  expect(JSON.stringify(container.sent.filter((m) => m.type === 'SKIP_WAITING')) === '[{"type":"SKIP_WAITING"}]' && release.skipped === 1 && container.controller === fresh &&
     reloads() === 1 && !doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0 && !bannerShown(),
     `«Обновить» sends SKIP_WAITING, sw.js skips waiting, the page reloads once the worker takes control — once, though the controller changed again (${reloads()} reloads), no question, no caches dropped`);
   expect(JSON.stringify(snapshot()) === JSON.stringify(plansBefore), 'the update leaves localStorage, plans and ticks, as it was');
@@ -1324,7 +1447,7 @@ resetNet();
   expect(window.CookbookBoot.status === 'ready' && !!byName('Сохранённая') && toastText() === `Сайт обновлён до версии ${label(manifest.version)}`,
     `after the reload the plans are there and a toast says «${toastText()}»`);
 
-  // The manifest names another version and no worker waits: banner, «Позже», then the full refresh.
+  // The manifest names another version and no worker waits: banner, «Позже», then «Обновить» finds no new sw.js.
   resetNet();
   container = serviceWorkerContainer({ active: sworker });
   await boot(savedWeek, null, { serviceWorker: container });
@@ -1347,14 +1470,26 @@ resetNet();
   const plansKept = snapshot();
   cacheKeyCalls = 0;
   click(banner().querySelector('[data-act="update-now"]'));
-  await until(() => reloads() === 1, 'the reload');
+  await until(() => !updateScreen(), 'the end of the update mode');
   await tick();
-  expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 1 && container.unregistered === 1 && container.sent.length === 0 && reloads() === 1 &&
-    JSON.stringify(snapshot()) === JSON.stringify(plansKept),
-    '«Обновить» without a waiting worker falls back to the full refresh without asking again: caches and the worker dropped, one reload, plans kept');
+  expect(toastText() === 'Новая версия ещё не готова на сервере — попробуйте позже. Работает прежняя версия.' && container.updates === 4 &&
+    cacheKeyCalls === 0 && container.unregistered === 0 && reloads() === 0 && !bannerShown() && JSON.stringify(snapshot()) === JSON.stringify(plansKept),
+    `«Обновить» without a waiting worker asks the browser for the new sw.js; the server has none yet, so the page stays, nothing is dropped, and the toast says «${toastText()}»`);
+  net.replace = {};
+
+  // Without service workers (the site opened over plain HTTP) a reload is the whole update, once the server answers.
+  resetNet();
+  await boot(savedWeek);
+  net.replace['data/manifest.json'] = serverManifest('2099-02-02-abcdef');
+  showAgainLater();
+  await until(bannerShown, 'the banner');
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => reloads() === 1, 'the reload');
+  expect(net.log.filter((p) => p.startsWith('data/manifest.json?latest=')).length === 3 && JSON.stringify(snapshot()) === JSON.stringify(plansKept),
+    'without a service worker «Обновить» asks the server once more and reloads; the plans stay');
   const triedTab = tabSnapshot();
   resetNet();
-  await boot(null, plansKept, { serviceWorker: serviceWorkerContainer({ active: sworker }), session: triedTab });
+  await boot(null, plansKept, { session: triedTab });
   await tick();
   const notArrived = toastText();
   net.replace['data/manifest.json'] = serverManifest('2099-02-02-abcdef');
@@ -1388,6 +1523,183 @@ resetNet();
   click(main.querySelector('.load-error [data-act="refresh-site"]'));
   expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0 && toastText().includes('нужен интернет'),
     `offline the button of the failure notice only says that updating needs the internet (${toastText()})`);
+
+  // The same with navigator.onLine true but a server that does not answer: the check of the server refuses it too.
+  resetNet();
+  net.cut['data/recipes.js'] = { keep: 100, times: Infinity };
+  container = serviceWorkerContainer({ active: sworker });
+  await boot(savedWeek, null, { serviceWorker: container });
+  net.offline = true;
+  cacheKeyCalls = 0;
+  click(main.querySelector('.load-error [data-act="refresh-site"]'));
+  click(doc.querySelector('.dialog-scrim [data-act="ok"]'));
+  await until(() => toastText().includes('нужен интернет'), 'the refusal');
+  expect(cacheKeyCalls === 0 && container.unregistered === 0 && reloads() === 0,
+    'online by navigator.onLine but without an answer from the server, «Обновить» of the failure notice drops no cache and no worker and says the update needs the internet');
+
+  // ------------------------------------------------------------ update mode: the new release beside the working one
+  const UPDATE_STALLED = 'Не удалось обновить за 30 секунд: нет сети. Работает прежняя версия.';
+  const UPDATE_OFFLINE = 'Не удалось обновить: нет сети. Работает прежняя версия.';
+  const ROLLED_BACK = 'Новая версия не запустилась — работает прежняя версия.';
+  const NEW = manifest.version;
+  const old = buildRelease(OLD);
+  /** The state sw.js keeps in its META cache: { good, failed }. */
+  const stateOf = async (caches) => {
+    const meta = caches.stores.get('cookbook-meta');
+    const hit = meta && (await meta.match('state.json'));
+    return hit ? JSON.parse(Buffer.from(await hit.arrayBuffer()).toString('utf8')) : {};
+  };
+  /** Whether the cache of release `version` holds every file of `files` (a FILES list) with its checksum. */
+  const intact = async (caches, version, files) => {
+    const cache = caches.stores.get('cookbook-' + version);
+    if (!cache) return false;
+    for (const rel of Object.keys(files)) {
+      const hit = await cache.match(rel);
+      if (!hit || sha256(Buffer.from(await hit.arrayBuffer())) !== files[rel].sha256) return false;
+    }
+    return true;
+  };
+  const step = () => updateScreen() && updateScreen().querySelector('.update-step').textContent;
+  /**
+   * An origin where release OLD runs: its worker installed and activated in
+   * `caches` (shared by every worker of the origin) controls a page of OLD
+   * that started and confirmed it, so OLD is the good release; the page's
+   * requests go through that worker. Then the server gets the release on
+   * disk and the page is shown again later: the banner offers it, no worker
+   * waits yet. Set container.next for the release a new sw.js installs.
+   */
+  const runningOld = async (clock) => {
+    resetNet();
+    const caches = memoryCaches();
+    Object.assign(net.replace, old.files);
+    const oldWorker = await startWorker({ source: old.source, caches, clock });
+    const oldContainer = serviceWorkerContainer({ active: oldWorker });
+    worker = oldWorker;
+    await boot(savedWeek, null, { serviceWorker: oldContainer, clock });
+    await until(async () => (await stateOf(caches)).good === 'cookbook-' + OLD, 'the confirmation of OLD');
+    net.replace = {};
+    showAgainLater();
+    await until(bannerShown, 'the banner');
+    return { caches, oldWorker, container: oldContainer };
+  };
+
+  // The network dies right after «Обновить»: the update mode waits 30 s, then OLD goes on as it was.
+  let clock = fakeClock();
+  let origin = await runningOld(clock);
+  expect(window.CookbookBoot.version === OLD && await intact(origin.caches, OLD, old.FILES),
+    'a page of release OLD confirms its start to the worker: OLD becomes the good release, its offline copy complete');
+  origin.container.next = () => startWorker({ caches: origin.caches, waits: true, clock });
+  let plansKeptBefore = snapshot();
+  net.hang = true;
+  click(banner().querySelector('[data-act="update-now"]'));
+  await tick();
+  expect(!!updateScreen() && updateScreen().textContent.includes('Обновляем сайт…') && updateScreen().textContent.includes('не больше 30 секунд') &&
+    !updateScreen().querySelector('button') && step() === 'Загружаем и проверяем файлы новой версии…' && !bannerShown(),
+    `«Обновить» opens the update mode: «Обновляем сайт…» covers the page with a progress line and nothing to press (${step()})`);
+  await clock.advance(29000);
+  expect(!!updateScreen() && reloads() === 0, 'with the network dead the update mode still waits after 29 s');
+  await clock.advance(1000);
+  expect(!updateScreen() && toastText() === UPDATE_STALLED && reloads() === 0 && window.CookbookBoot.version === OLD,
+    `after 30 s the update gives up: the screen goes, no reload, the page stays on OLD and the toast says «${toastText()}»`);
+  expect(JSON.stringify(snapshot()) === JSON.stringify(plansKeptBefore) && await intact(origin.caches, OLD, old.FILES) &&
+    !origin.caches.stores.has('cookbook-' + NEW) && origin.container.unregistered === 0 && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
+    'the plans, the offline copy of OLD and its worker are untouched; nothing of the new release is cached');
+  go('#/recipes');
+  expect(main.querySelectorAll('.list a.row').length === 112 && !bannerShown(), 'the page goes on working on OLD, and the banner does not come back at once');
+  net.log = [];
+  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: origin.oldWorker }), clock: fakeClock() });
+  expect(window.CookbookBoot.status === 'ready' && window.CookbookBoot.version === OLD && !!byName('Сохранённая') &&
+    net.log.every((p) => p.includes('latest=')),
+    `with the connection still dead, the app opens at once from the offline copy of OLD: no file waits on the network (${net.log.join(', ')})`);
+
+  // The network drops while the new files download: the half-filled staging cache goes, OLD stays complete.
+  origin = await runningOld();
+  origin.container.next = () => startWorker({ caches: origin.caches, waits: true });
+  plansKeptBefore = snapshot();
+  net.dropAfter = 6; // sw.js and five files of the new release, then no network
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => !updateScreen(), 'the end of the update mode');
+  const left = [...origin.caches.stores.keys()];
+  expect(toastText() === UPDATE_OFFLINE && reloads() === 0 && window.CookbookBoot.version === OLD,
+    `the install of the new release fails half-way and the update ends with «${toastText()}», no reload`);
+  expect(await intact(origin.caches, OLD, old.FILES) && !left.some((key) => key.includes(NEW)) && JSON.stringify(snapshot()) === JSON.stringify(plansKeptBefore),
+    `the half-downloaded release is discarded — no staging cache, no cache of it — and OLD's offline copy and the plans are intact (caches: ${left.join(', ')})`);
+
+  // The new release installs: it takes over and the page reloads; OLD's cache goes only once the new release has started.
+  origin = await runningOld();
+  let installedNew = null;
+  origin.container.next = () => startWorker({ caches: origin.caches, waits: true }).then((w) => (installedNew = w));
+  plansKeptBefore = snapshot();
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => reloads() === 1, 'the reload');
+  expect(step() === 'Включаем новую версию…' && installedNew && installedNew.skipped === 1 && origin.container.controller.sworker === installedNew,
+    'the new release downloads and verifies into its own cache, then takes over (SKIP_WAITING) and the page reloads once');
+  expect(await intact(origin.caches, OLD, old.FILES) && await intact(origin.caches, NEW, swFiles) && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
+    'until the new release has started, both caches are kept and OLD stays the release to roll back to');
+  worker = installedNew;
+  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: installedNew }), session: tabSnapshot() });
+  await until(async () => (await stateOf(origin.caches)).good === 'cookbook-' + NEW, 'the confirmation of the new release');
+  expect(window.CookbookBoot.version === NEW && toastText() === `Сайт обновлён до версии ${label(NEW)}` && !!byName('Сохранённая') &&
+    !origin.caches.stores.has('cookbook-' + OLD) && await intact(origin.caches, NEW, swFiles),
+    'the new release starts and confirms it: only then is OLD\'s cache dropped; the plans are there and the toast says the site is updated');
+
+  // The new release fails to start: the worker serves OLD again, and the next start runs OLD with a toast.
+  const BAD = '2026-06-06-bad000';
+  const bad = buildRelease(BAD, { breakApp: true });
+  origin = await runningOld();
+  Object.assign(net.replace, bad.files);
+  let broken = null;
+  origin.container.next = () => startWorker({ caches: origin.caches, waits: true, source: bad.source }).then((w) => (broken = w));
+  plansKeptBefore = snapshot();
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => reloads() === 1, 'the reload into the new release');
+  worker = broken;
+  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: broken }), session: tabSnapshot() });
+  expect(window.CookbookBoot.status === 'failed' && window.CookbookBoot.version === BAD && pageErrors.some((e) => /this release is broken/.test(e)),
+    'a release whose app.js throws while it starts fails its start-up');
+  await until(() => reloads() === 1, 'the reload into the previous release');
+  const rolled = await stateOf(origin.caches);
+  expect(rolled.failed === BAD && rolled.good === 'cookbook-' + OLD && await intact(origin.caches, OLD, old.FILES),
+    'the failed start reports to the worker, which serves the kept OLD again, and the page reloads');
+  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: broken }), session: tabSnapshot() });
+  await tick();
+  await tick();
+  expect(window.CookbookBoot.status === 'ready' && window.CookbookBoot.version === OLD && toastText() === ROLLED_BACK &&
+    JSON.stringify(snapshot()) === JSON.stringify(plansKeptBefore) && !bannerShown(),
+    `the next start runs OLD from its kept cache with «${toastText()}»; the plans are intact and the failed release is not offered again`);
+  net.offline = true;
+  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: broken }) });
+  await tick();
+  expect(window.CookbookBoot.status === 'ready' && window.CookbookBoot.version === OLD && !bannerShown(),
+    'offline the rolled-back app still opens on OLD, and the failed release stays hidden on a new start too');
+
+  // A connection that never answers: what the offline copy lacks, and a start without one, end after the timeouts.
+  resetNet();
+  clock = fakeClock();
+  const ownCaches = memoryCaches();
+  const steady = await startWorker({ caches: ownCaches, clock });
+  worker = steady;
+  net.log = [];
+  net.hang = true;
+  await boot(savedWeek, null, { serviceWorker: serviceWorkerContainer({ active: steady }), clock });
+  expect(window.CookbookBoot.status === 'ready' && net.log.every((p) => p.includes('latest=')),
+    `with a connection that never answers, the app opens at once from the verified offline copy (${window.CookbookBoot.status}; asked: ${net.log.join(', ')})`);
+  ownCaches.stores.get(steady.CACHE).entries.delete(BASE + 'data/pages/basics.json');
+  go('#/basics');
+  for (let i = 0; i < 8 && main.querySelector('[data-loading]'); i++) await clock.advance(5000);
+  expect(!!main.querySelector('.load-error') && net.log.filter((p) => p.startsWith('data/pages/basics.json')).length === 2,
+    `a file the offline copy lost goes to the network, is tried twice and gives up after the timeouts with the failure notice instead of waiting forever (asked: ${net.log.join(', ')})`);
+  worker = null;
+  resetNet();
+  net.hang = (file) => file.startsWith('data/');
+  clock = fakeClock();
+  await boot(savedWeek, null, { clock, noWait: true });
+  await until(() => window.CookbookBoot, 'boot.js');
+  await clock.advance(5000);
+  const waiting = window.CookbookBoot.status;
+  await clock.advance(5000);
+  expect(waiting === 'loading' && window.CookbookBoot.status === 'failed' && main.textContent.includes(LOAD_ERROR),
+    'without an offline copy a dead connection fails start-up after two waits of 5 s, with the failure notice, instead of hanging');
   resetNet();
 }
 
