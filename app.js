@@ -491,19 +491,19 @@ window.CookbookApp = true;
     });
   }
 
-  /** Form that creates a plan: kind, first day / cooking day, name. */
+  /** Form that creates a plan: kind (a set unless the user picks the week), cooking day / first day, name. */
   function createFormHtml(open) {
-    var week = Core.emptyPlan(new Date());
+    var set = Core.emptySet(new Date());
     return '<form class="create-form" id="create-form"' + (open ? '' : ' hidden') + '>' +
       '<h2>Новый план</h2>' +
       '<fieldset class="kinds"><legend class="muted">Что планируем</legend>' +
-      '<label class="kind"><input type="radio" name="kind" value="week" checked>' +
-      '<span><span class="row-title">Неделя</span><span class="row-sub">семь дней: завтрак, обед и ужин, закупки по неделе</span></span></label>' +
-      '<label class="kind"><input type="radio" name="kind" value="set">' +
+      '<label class="kind"><input type="radio" name="kind" value="set" checked>' +
       '<span><span class="row-title">Набор блюд</span><span class="row-sub">праздник или выходные: блюда на один день, закупка накануне</span></span></label>' +
+      '<label class="kind"><input type="radio" name="kind" value="week">' +
+      '<span><span class="row-title">Неделя</span><span class="row-sub">семь дней: завтрак, обед и ужин, закупки по неделе</span></span></label>' +
       '</fieldset><div class="fields">' +
-      '<label class="field"><span id="cf-date-label">Первый день недели</span><input type="date" name="date" value="' + esc(week.start) + '"></label>' +
-      '<label class="field">Название<input type="text" name="name" maxlength="60" autocomplete="off" placeholder="' + esc(Core.defaultName(week)) + '"></label>' +
+      '<label class="field"><span id="cf-date-label">День готовки</span><input type="date" name="date" value="' + esc(set.date) + '"></label>' +
+      '<label class="field">Название<input type="text" name="name" maxlength="60" autocomplete="off" placeholder="' + esc(Core.defaultName(set)) + '"></label>' +
       '</div><div class="btn-row"><button class="btn primary" type="submit">Создать план</button>' +
       (open ? '' : '<button class="btn" type="button" data-act="cancel-create">Отмена</button>') + '</div></form>';
   }
@@ -783,7 +783,7 @@ window.CookbookApp = true;
     var plan = activePlan();
     if (!plan) {
       main.innerHTML = '<h1>Планировщик</h1><div class="empty"><p>Плана пока нет.</p>' +
-        '<p class="muted">Создайте неделю или набор блюд — планировщик откроет его.</p></div>' + createFormHtml(true);
+        '<p class="muted">Создайте набор блюд или неделю — планировщик откроет план.</p></div>' + createFormHtml(true);
       bindCreateForm();
       return;
     }
@@ -1451,7 +1451,8 @@ window.CookbookApp = true;
 
   /**
    * «Добавить в план» of a recipe page: a dialog choosing a saved plan (the
-   * open one first) or a new set / new week with the default date and name.
+   * open one first) or a new set / new week with the default date and name;
+   * without plans the new set is chosen.
    * A week takes a day and a meal slot, an occupied slot is replaced; a set
    * takes portions, and a dish already in it gets the portions added instead
    * of a second line. Remakes show the planner's warning but can be added.
@@ -1463,7 +1464,7 @@ window.CookbookApp = true;
     drafts[NEW_SET] = Core.emptySet(new Date());
     drafts[NEW_WEEK] = Core.emptyPlan(new Date());
     var open = activePlan();
-    var state = { key: open ? open.id : NEW_WEEK, slot: defaultSlot(r), day: 0, dayTouched: false, portions: Core.SET_PORTIONS };
+    var state = { key: open ? open.id : NEW_SET, slot: defaultSlot(r), day: 0, dayTouched: false, portions: Core.SET_PORTIONS };
 
     function target() {
       return drafts[state.key] || findPlan(loadStore(), state.key);

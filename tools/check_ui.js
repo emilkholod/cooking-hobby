@@ -479,6 +479,12 @@ const navLabels = [...doc.querySelectorAll('.nav a')].map((a) => a.textContent);
 expect(navLabels.join(' / ') === 'Мои планы / Планировщик / Все рецепты / Неделя 1 / Неделя 2 / Неделя 3 / Неделя 4 / Запасной план / Основы',
   `sidebar order: ${navLabels.join(' / ')}`);
 expect(main.textContent.includes('Планов пока нет') && !doc.getElementById('create-form').hidden, 'start page without plans shows «Мои планы» with the create form open');
+const kindRadios = [...doc.querySelectorAll('#create-form input[name="kind"]')];
+const newSetDefault = window.PlannerCore.emptySet(new Date());
+expect(kindRadios.map((r) => r.value + (r.checked ? '*' : '')).join() === 'set*,week' && doc.getElementById('cf-date-label').textContent === 'День готовки' &&
+  doc.getElementById('create-form').elements.date.value === newSetDefault.date &&
+  doc.getElementById('create-form').elements.name.placeholder === window.PlannerCore.defaultName(newSetDefault),
+  `the create form preselects «Набор блюд» with its cooking day, «Неделя» is the second choice (${kindRadios.map((r) => r.value + (r.checked ? '*' : '')).join()})`);
 expect(store() && store().schema === 2 && store().plans.length === 0, 'first visit writes an empty envelope');
 
 // ------------------------------------------------------------ sidebar footer: version and self-check
@@ -580,7 +586,8 @@ expect(main.querySelectorAll('a[href^="#/r/"]').length >= 26, 'reserve page link
 
 // ------------------------------------------------------------ week plan
 go('#/planner');
-expect(main.textContent.includes('Плана пока нет') && !!doc.getElementById('create-form'), 'planner without a plan offers to create one');
+expect(main.textContent.includes('Плана пока нет') && !!doc.getElementById('create-form') &&
+  doc.querySelector('#create-form input[name="kind"]:checked').value === 'set', 'planner without a plan offers to create one, a set preselected');
 createPlan('week', '2026-12-13', '');
 expect(store().plans.length === 1 && current().name === 'Неделя с 13 дек.' && current().kind === 'week', `week created with the default name (${current().name})`);
 expect(!!doc.getElementById('pl-start') && !!doc.getElementById('plan-switch'), 'planner of the week opens with the plan switcher');
@@ -958,14 +965,17 @@ expect(!!addBtn && addBtn.classList.contains('primary') && addBtn.textContent ==
   'a recipe page has the primary «Добавить в план» button under the title and its tags');
 let dlg = openAdd('lasagna');
 const planOptions = [...dlg.querySelectorAll('#atp-plan option')].map((o) => o.textContent);
-expect(!!dlg && planOptions.join(' / ') === '＋ Новый набор блюд / ＋ Новая неделя' && dlg.querySelector('#atp-plan').value === 'new-week' &&
-  dlg.querySelector('#atp-slot-d').classList.contains('active') && dlg.querySelector('#atp-day').value === '0',
-  `without plans the dialog offers a new set or week, a new week chosen, a dinner card on ужин of its first day (${planOptions.join(' / ')})`);
+expect(!!dlg && planOptions.join(' / ') === '＋ Новый набор блюд / ＋ Новая неделя' && dlg.querySelector('#atp-plan').value === 'new-set' &&
+  !dlg.querySelector('#atp-day') && dlg.querySelector('.stepper output').textContent === '2 порц.',
+  `without plans the dialog offers a new set or week, the new set chosen at 2 portions (${planOptions.join(' / ')})`);
+change(dlg.querySelector('#atp-plan'), 'new-week');
+expect(!!dlg.querySelector('#atp-day') && dlg.querySelector('#atp-day').value === '0', 'the new week stays available as the second choice');
+change(dlg.querySelector('#atp-plan'), 'new-set');
 click(dlg.querySelector('#atp-ok'));
 let added = current();
-expect(!doc.querySelector('.dialog-scrim') && store().plans.length === 1 && added.kind === 'week' && added.days[0].d.r === 'lasagna' &&
+expect(!doc.querySelector('.dialog-scrim') && store().plans.length === 1 && added.kind === 'set' && JSON.stringify(added.dishes) === '[{"r":"lasagna"}]' &&
   added.name === window.PlannerCore.defaultName(added),
-  `without plans «Добавить» creates a week with the default name and the dish (${added.name})`);
+  `without plans «Добавить» creates a set with the default name and the dish (${added.name})`);
 expect(toastEl().textContent === `Добавлено в «${added.name}» Открыть план` && toastEl().querySelector('a').getAttribute('href') === '#/plan/' + added.id,
   `toast names the plan and links to it (${toastEl().textContent})`);
 
