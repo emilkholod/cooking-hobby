@@ -307,6 +307,34 @@ window.CookbookApp = true;
     });
   }
 
+  /** A search field with the «×» that clears it; `attrs` go on the input. */
+  function searchHtml(attrs) {
+    return '<div class="search-field"><input type="search" ' + attrs + '>' +
+      '<button type="button" class="search-clear" aria-label="Очистить поиск" hidden>×</button></div>';
+  }
+
+  /**
+   * Show the «×» of a searchHtml field while it holds text. A tap on it
+   * empties the field, fires its input event so its list filters again, and
+   * leaves the focus (and the phone keyboard) in the field.
+   */
+  function bindSearchClear(input) {
+    var clear = input.parentNode.querySelector('.search-clear');
+    function sync() {
+      clear.hidden = !input.value;
+    }
+    input.addEventListener('input', sync);
+    clear.addEventListener('mousedown', function (e) {
+      e.preventDefault(); // the field keeps the focus
+    });
+    clear.addEventListener('click', function () {
+      input.value = '';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      input.focus();
+    });
+    sync();
+  }
+
   function letterOf(r) {
     return r.title.replace(/^[«"]/, '').charAt(0).toUpperCase();
   }
@@ -1197,7 +1225,7 @@ window.CookbookApp = true;
     el.innerHTML =
       '<div class="picker-head"><h2>' + esc(heading) + '</h2>' +
       '<button class="btn" type="button" data-act="close">Закрыть</button></div>' +
-      '<div class="picker-search"><input type="search" placeholder="Название или продукт" aria-label="Поиск по названию или продукту" autocomplete="off">' +
+      '<div class="picker-search">' + searchHtml('placeholder="Название или продукт" aria-label="Поиск по названию или продукту" autocomplete="off"') +
       chipsHtml(filter) + '</div>' +
       '<div class="picker-list"></div>';
     document.body.appendChild(el);
@@ -1244,6 +1272,7 @@ window.CookbookApp = true;
     }
 
     input.addEventListener('input', draw);
+    bindSearchClear(input);
     el.querySelector('[data-act="close"]').addEventListener('click', closePicker);
     bindChips(el, function (chosen) {
       filter = chosen;
@@ -1402,7 +1431,7 @@ window.CookbookApp = true;
   function renderRecipes() {
     var filter = TYPE_LABEL[ui.filter] ? ui.filter : 'all'; // a meal filter saved by an older version reads as «Все»
     var html = ['<h1>Все рецепты</h1>'];
-    html.push('<input type="search" id="rc-search" placeholder="Название или продукт" aria-label="Поиск по названию или продукту" autocomplete="off" value="' + esc(ui.query || '') + '">');
+    html.push(searchHtml('id="rc-search" placeholder="Название или продукт" aria-label="Поиск по названию или продукту" autocomplete="off" value="' + esc(ui.query || '') + '"'));
     html.push(chipsHtml(filter));
     html.push('<p class="muted small" id="rc-count"></p><div id="rc-list"></div>');
     main.innerHTML = html.join('');
@@ -1431,6 +1460,7 @@ window.CookbookApp = true;
       save(UI_KEY, ui);
       draw();
     });
+    bindSearchClear(input);
     bindChips(main, function (chosen) {
       filter = ui.filter = chosen;
       save(UI_KEY, ui);

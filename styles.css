@@ -256,6 +256,31 @@ input[type="search"], input[type="date"], input[type="text"], select {
 }
 input[type="search"] { width: 100%; }
 
+/* A search field with the site's own «×» (.search-clear); the browser's cancel button and iOS's own field look are off, so it looks the same everywhere. */
+.search-field { position: relative; }
+.search-field input[type="search"] { -webkit-appearance: none; appearance: none; padding-right: 44px; }
+.search-field input[type="search"]::-webkit-search-cancel-button,
+.search-field input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.search-clear {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.search-clear[hidden] { display: none; }
+
 label.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.95rem; color: var(--muted); }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin: 12px 0; }
 

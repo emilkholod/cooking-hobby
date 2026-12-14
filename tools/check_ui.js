@@ -9,7 +9,8 @@
  * replaced slot, a remake, a new plan), opens the shopping list of one
  * recipe (portions, a remake, nothing stored), swipes (back from the left
  * quarter, the menu from further right, closing it, vertical moves, a
- * scrollable table, a field, a dialog), checks that the list, its shared
+ * scrollable table, a field, a dialog), the «×» of every search field,
+ * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
  * the sidebar footer (version and data self-check), and starts new pages from the storage of older site
  * versions to check the migration, a reload after it and a plan holding a
@@ -410,6 +411,24 @@ function typeQuery(input, query) {
   input.value = query;
   input.dispatchEvent(new window.Event('input'));
 }
+/**
+ * The «×» of the search field `input`: hidden while the field is empty,
+ * shown with text; a tap empties the field, lists every card again and
+ * keeps the focus. `count` gives the number of cards listed now.
+ */
+function checkSearchClear(input, where, count) {
+  const clear = input.parentNode.querySelector('.search-clear');
+  typeQuery(input, '');
+  const all = count();
+  const hiddenEmpty = !!clear && clear.hidden;
+  typeQuery(input, 'фасол');
+  const shown = !!clear && !clear.hidden;
+  const narrowed = count();
+  if (clear) click(clear);
+  expect(hiddenEmpty && shown && narrowed < all && input.value === '' && count() === all && clear.hidden &&
+    doc.activeElement === input && clear.getAttribute('aria-label') === 'Очистить поиск' && clear.getAttribute('type') === 'button',
+    `${where}: «×» hidden while empty, shown with text; a tap clears the field, lists all ${all} again and keeps the focus (${narrowed} with «фасол»)`);
+}
 /** Cards of `type` whose title or products contain `query`, the way the site searches. */
 function expectedHits(type, query) {
   const q = norm(query);
@@ -553,6 +572,10 @@ expect(!doc.getElementById('rc-reserve') && !main.textContent.includes('запа
   'no «из запасного плана» toggle and no reserve mark in the list');
 click(main.querySelector('[data-filter="all"]'));
 expect(main.querySelectorAll('.list a.row').length === 112, '«Все» shows every card');
+checkSearchClear(search, '«Все рецепты»', () => rowRecipes(main).length);
+expect(JSON.parse(window.localStorage.getItem('cookbook.ui.v1')).query === '', 'the cleared query is remembered as empty');
+expect(/width: 44px/.test(rule('.search-clear')) && /height: 44px/.test(rule('.search-clear')) && css.includes('\n.search-clear[hidden] { display: none; }') &&
+  css.includes('::-webkit-search-cancel-button'), 'the «×» is a 44 px target and the browser\'s own cancel button is hidden');
 go('#/r/day05-breakfast-breakfast-burrito');
 const tags = [...main.querySelectorAll('.meta .tag')].map((t) => t.textContent);
 expect(tags.includes('Блюда из яиц') && tags.includes('Сэндвичи и роллы') && tags.includes('в меню: завтрак дня 5'),
@@ -619,6 +642,7 @@ click(picker.querySelector(`[data-filter="${typeIdOf('Супы')}"]`));
 expect([...picker.querySelectorAll('button.row')][0].textContent.includes('Кесадильи') && rowRecipes(picker).every((r) => r.types.includes('soup')),
   'with «Супы» chosen yesterday\'s remake stays first and the list holds soups only');
 const input = picker.querySelector('input');
+checkSearchClear(input, 'the dish picker of a week', () => rowRecipes(picker).length);
 input.value = 'уха';
 input.dispatchEvent(new window.Event('input'));
 click([...picker.querySelectorAll('button.row')].find((b) => b.textContent.includes('Уха')));
@@ -716,6 +740,7 @@ expect(soupRemakes.length === soups.length - freshSoups.length && soups.every((r
   (soupRows[i].classList.contains('dim') && soupRows[i].textContent.includes('нужен запас ужина «' + window.COOKBOOK._byId[r.remakeOf].title))),
   `the ${soupRemakes.length} soup remakes (суп-лагман and others) are greyed with «нужен запас ужина»`);
 const spInput = sp.querySelector('input');
+checkSearchClear(spInput, 'the dish picker of a set', () => rowRecipes(sp).length);
 typeQuery(spInput, 'картоф');
 const potatoSoups = rowRecipes(sp);
 const potatoWant = expectedHits(soupId, 'картоф');
