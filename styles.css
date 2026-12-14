@@ -36,7 +36,8 @@
 
 * { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+/* The root carries the page colour too: Safari paints the area under its toolbars and the overscroll from it. */
+html { -webkit-text-size-adjust: 100%; background: var(--bg); }
 
 body {
   margin: 0;
