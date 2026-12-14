@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Готовим дома</title>
+  <meta name="description" content="Рецепты, меню на четыре недели и планировщик покупок">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1c1c1e" media="(prefers-color-scheme: dark)">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Готовим">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">К содержимому</a>
+  <header class="topbar">
+    <button class="icon-btn" id="nav-toggle" type="button" aria-label="Меню" aria-controls="sidebar" aria-expanded="false">
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    </button>
+    <span class="topbar-title" id="topbar-title">Готовим дома</span>
+  </header>
+  <div class="layout">
+    <nav class="sidebar" id="sidebar" aria-label="Разделы">
+      <ul class="nav">
+        <li><a href="#/plans" data-nav="plans">Мои планы</a></li>
+        <li><a href="#/planner" data-nav="planner">Планировщик</a></li>
+        <li><a href="#/recipes" data-nav="recipes">Все рецепты</a></li>
+        <li><a href="#/week/1" data-nav="week1">Неделя 1</a></li>
+        <li><a href="#/week/2" data-nav="week2">Неделя 2</a></li>
+        <li><a href="#/week/3" data-nav="week3">Неделя 3</a></li>
+        <li><a href="#/week/4" data-nav="week4">Неделя 4</a></li>
+        <li><a href="#/reserve" data-nav="reserve">Запасной план</a></li>
+        <li><a href="#/basics" data-nav="basics">Основы</a></li>
+      </ul>
+      <footer class="sidebar-foot">
+        <button class="btn" id="refresh-site" type="button">Обновить сайт</button>
+        <p>Заново загрузит рецепты и файлы сайта. Планы и отметки покупок сохранятся.</p>
+        <p class="app-version" id="app-version"></p>
+        <p class="data-status" id="data-status"></p>
+      </footer>
+    </nav>
+    <div class="scrim" id="scrim" hidden></div>
+    <main id="main" class="content" tabindex="-1"></main>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+  <noscript><p class="noscript">Для работы сайта нужен JavaScript.</p></noscript>
+  <!-- boot.js loads and checks the data, then planner-core.js, storage-core.js and app.js. -->
+  <script src="boot.js" defer></script>
+</body>
+</html>

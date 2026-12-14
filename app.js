@@ -1,0 +1,1678 @@
+/*
+ * Cooking site UI: hash router, pages (my plans, one plan, planner, shopping
+ * list, recipes, weeks, reserve, basics), the dish picker, the «Добавить в
+ * план» dialog of a recipe page and the drawer.
+ * boot.js loads this file last, once the data has passed its checks: the
+ * metadata comes from data/recipes.js (window.COOKBOOK, built by
+ * tools/build.py), the HTML of the recipe pages, prep plans and documents
+ * from the page chunks (Boot.loadChunk); boot.js also owns the toasts, the
+ * dialogs and «Обновить сайт». The planner arithmetic lives in
+ * planner-core.js (window.PlannerCore), the storage format of the plans and
+ * its migrations in storage-core.js (window.StorageCore).
+ * The plan, planner and shopping list pages work on the open plan — the one
+ * the user worked with last (store.current).
+ */
+// Tells boot.js that the file arrived whole: a file cut in transit never runs.
+window.CookbookApp = true;
+
+(function () {
+  'use strict';
+
+  var Boot = window.CookbookBoot;
+  var DATA = window.COOKBOOK;
+  var Core = window.PlannerCore;
+  var Store = window.StorageCore;
+  var byId = Core.index(DATA);
+  var toast = Boot.toast;
+  var closeDialog = Boot.closeDialog;
+  var main = document.getElementById('main');
+  var UI_KEY = 'cookbook.ui.v1';
+  var MAX_SET_PORTIONS = 40;
+  var MEAL_LABEL = { breakfast: 'Завтрак', lunch: 'Обед', dinner: 'Ужин', extra: 'Запас' };
+  // Dish types from tools/dish_types.json, in chip order; a type describes the dish, not the meal.
+  var TYPE_LABEL = {};
+  DATA.dishTypes.forEach(function (t) {
+    TYPE_LABEL[t.id] = t.label;
+  });
+  var REMAKE_BADGE = 'переделка — нужен вчерашний ужин';
+
+  // ------------------------------------------------------------ storage
+
+  function load(key, fallback) {
+    try {
+      var raw = window.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function save(key, value) {
+    try {
+      window.localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+      /* private mode or blocked storage: the page still works for this visit */
+    }
+  }
+
+  var ui = load(UI_KEY, {}) || {};
+
+  /*
+   * Plans live in the envelope of storage-core.js under Store.DATA_KEY:
+   * { schema, app, savedAt, current: plan id | null, plans: [plan] }, each
+   * plan a planner-core plan plus { id, name }. The ticks of the shopping
+   * list are the plan's own `checks`. The first loadStore of a visit runs
+   * Store.load: legacy keys and older schemas are backed up and migrated,
+   * renamed recipe ids rewritten. When that load is locked (a migration
+   * failed, or a newer site version saved the data) the plans live in memory
+   * only and the stored value stays as it was.
+   */
+  var memoryStore = null; // the envelope of this visit; the only copy when storage is locked or unavailable
+  var storeLocked = false;
+
+  function newId() {
+    return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  }
+
+  function storeContext() {
+    return {
+      newId: newId,
+      defaultName: Core.defaultName,
+      appVersion: DATA.app.version,
+      renames: DATA.renames,
+      known: byId,
+    };
+  }
+
+  function openStore() {
+    var storage;
+    try {
+      storage = window.localStorage;
+    } catch (e) {
+      storage = null;
+    }
+    var result = storage ? Store.load(storage, storeContext()) : { envelope: Store.validate({}, storeContext()), status: 'ok', locked: true };
+    memoryStore = result.envelope;
+    storeLocked = result.locked;
+    if (result.status === 'failed') toast('Не удалось обновить данные планов, сохранена копия');
+    if (result.status === 'newer') toast('Планы сохранены более новой версией сайта — нажмите «Обновить сайт»');
+  }
+
+  function loadStore() {
+    if (!memoryStore) {
+      openStore();
+      return memoryStore;
+    }
+    if (storeLocked) return memoryStore;
+    var stored = load(Store.DATA_KEY, null);
+    if (!stored || stored.schema !== Store.SCHEMA_VERSION) {
+      if (stored) openStore(); // another tab wrote a different schema: load it the full way
+      return memoryStore;
+    }
+    memoryStore = Store.validate(stored, storeContext());
+    return memoryStore;
+  }
+
+  function saveStore(store) {
+    memoryStore = store;
+    if (storeLocked) return;
+    try {
+      Store.writeEnvelope(window.localStorage, store, storeContext());
+    } catch (e) {
+      /* private mode or blocked storage: the page still works for this visit */
+    }
+  }
+
+  function findPlan(store, id) {
+    return store.plans.filter(function (p) {
+      return p.id === id;
+    })[0] || null;
+  }
+
+  /** The open plan: the one worked with last, else the first one, else null. */
+  function activePlan(store) {
+    store = store || loadStore();
+    return findPlan(store, store.current) || store.plans[0] || null;
+  }
+
+  /** Store the plan (replacing the stored copy with the same id) and make it the open one. */
+  function savePlan(plan) {
+    var store = loadStore();
+    var found = false;
+    store.plans = store.plans.map(function (p) {
+      if (p.id !== plan.id) return p;
+      found = true;
+      return plan;
+    });
+    if (!found) store.plans.push(plan);
+    store.current = plan.id;
+    saveStore(store);
+  }
+
+  /** «Новый год», «Новый год (2)»: a name no other plan has. */
+  function uniqueName(store, name) {
+    var taken = {};
+    store.plans.forEach(function (p) {
+      taken[p.name] = true;
+    });
+    if (!taken[name]) return name;
+    for (var n = 2; ; n++) {
+      if (!taken[name + ' (' + n + ')']) return name + ' (' + n + ')';
+    }
+  }
+
+  /** Add a new plan under a fresh id and an unused name, and open it. */
+  function addPlan(plan) {
+    var store = loadStore();
+    plan.id = newId();
+    plan.name = uniqueName(store, String(plan.name || '').trim() || Core.defaultName(plan));
+    plan.checks = plan.checks || {};
+    savePlan(plan);
+    return plan;
+  }
+
+  function setCurrent(id) {
+    var store = loadStore();
+    if (!findPlan(store, id)) return;
+    store.current = id;
+    saveStore(store);
+  }
+
+  // ------------------------------------------------------------ helpers
+
+  function esc(text) {
+    return String(text).replace(/[&<>"']/g, function (ch) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch];
+    });
+  }
+
+  function norm(text) {
+    return String(text).toLowerCase().replace(/ё/g, 'е');
+  }
+
+  function copyText(text, done) {
+    function fallback() {
+      var area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      var ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch (e) {
+        ok = false;
+      }
+      document.body.removeChild(area);
+      toast(ok ? done : 'Не удалось скопировать');
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () {
+        toast(done);
+      }, fallback);
+    } else {
+      fallback();
+    }
+  }
+
+  function share(payload, copyValue, done) {
+    if (navigator.share) {
+      navigator.share(payload).catch(function (err) {
+        if (!err || err.name !== 'AbortError') copyText(copyValue, done);
+      });
+    } else {
+      copyText(copyValue, done);
+    }
+  }
+
+  function typeLabels(r) {
+    return r.types.map(function (t) {
+      return TYPE_LABEL[t];
+    }).join(' / ');
+  }
+
+  /** «Горячее · ур. 2 · 40 мин»: the dish types, level and time. */
+  function recipeSub(r) {
+    var parts = [typeLabels(r)];
+    if (r.level) parts.push('ур. ' + r.level);
+    if (r.time) parts.push(r.time);
+    return parts.join(' · ');
+  }
+
+  function weekOfDay(day) {
+    if (day <= 6) return 1;
+    if (day <= 13) return 2;
+    if (day <= 20) return 3;
+    return 4;
+  }
+
+  // Search text: title plus every product of the card (catalog and raw names).
+  DATA.recipes.forEach(function (r) {
+    var words = [r.title];
+    r.ing.forEach(function (ing) {
+      words.push(ing.c, ing.raw);
+    });
+    r._search = norm(words.join(' | '));
+    r._title = norm(r.title);
+  });
+
+  function matches(r, query) {
+    if (!query) return { ok: true };
+    if (r._title.indexOf(query) >= 0) return { ok: true };
+    if (r._search.indexOf(query) >= 0) {
+      var hit = r.ing.filter(function (ing) {
+        return norm(ing.c + ' ' + ing.raw).indexOf(query) >= 0;
+      })[0];
+      return { ok: true, via: hit ? hit.c : '' };
+    }
+    return { ok: false };
+  }
+
+  // Dish-type chips shared by «Все рецепты» and the dish pickers; the count of each is filled by setChipCounts.
+  var TYPE_CHIPS = [['all', 'Все']].concat(DATA.dishTypes.map(function (t) {
+    return [t.id, t.label];
+  }));
+
+  function chipsHtml(filter) {
+    return '<div class="chips" role="group" aria-label="Тип блюда">' + TYPE_CHIPS.map(function (chip) {
+      return '<button type="button" data-filter="' + chip[0] + '" class="' + (filter === chip[0] ? 'active' : '') + '" aria-pressed="' + (filter === chip[0]) + '">' +
+        '<span class="chip-label">' + esc(chip[1]) + '</span><span class="chip-count"></span></button>';
+    }).join('') + '</div>';
+  }
+
+  /** Write the number of cards each chip would show (`counts` by chip filter) next to its label. */
+  function setChipCounts(container, counts) {
+    Array.prototype.forEach.call(container.querySelectorAll('[data-filter]'), function (btn) {
+      btn.querySelector('.chip-count').textContent = String(counts[btn.getAttribute('data-filter')] || 0);
+    });
+  }
+
+  /** Make the chips inside `container` a single choice; onChange gets the chosen filter. */
+  function bindChips(container, onChange) {
+    var chips = container.querySelectorAll('[data-filter]');
+    Array.prototype.forEach.call(chips, function (btn) {
+      btn.addEventListener('click', function () {
+        Array.prototype.forEach.call(chips, function (b) {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-pressed', String(b === btn));
+        });
+        onChange(btn.getAttribute('data-filter'));
+      });
+    });
+  }
+
+  function letterOf(r) {
+    return r.title.replace(/^[«"]/, '').charAt(0).toUpperCase();
+  }
+
+  /**
+   * Recipes of the dish type `filter` ('all' for every type) that match the
+   * search query, sorted by title and grouped by first letter:
+   * { count, counts, groups: [ { title: letter, hits: [ {r, via} ] } ] }.
+   * `via` names the product the query matched when it missed the title;
+   * `counts` holds, per chip filter, how many of `recipes` match the query.
+   */
+  function findRecipes(recipes, filter, query) {
+    var counts = { all: 0 };
+    var found = [];
+    recipes.forEach(function (r) {
+      var hit = matches(r, query);
+      if (!hit.ok) return;
+      counts.all += 1;
+      r.types.forEach(function (t) {
+        counts[t] = (counts[t] || 0) + 1;
+      });
+      if (filter === 'all' || r.types.indexOf(filter) >= 0) found.push({ r: r, via: hit.via });
+    });
+    found.sort(function (a, b) {
+      return a.r.title.replace(/^[«"]/, '').localeCompare(b.r.title.replace(/^[«"]/, ''), 'ru');
+    });
+    var groups = [];
+    found.forEach(function (x) {
+      var last = groups[groups.length - 1];
+      if (!last || last.title !== letterOf(x.r)) groups.push(last = { title: letterOf(x.r), hits: [] });
+      last.hits.push(x);
+    });
+    return { count: found.length, counts: counts, groups: groups };
+  }
+
+  // ------------------------------------------------------------ drawer
+
+  var wide = window.matchMedia('(min-width: 900px)');
+  var toggle = document.getElementById('nav-toggle');
+  var scrim = document.getElementById('scrim');
+
+  function setDrawer(open) {
+    document.body.classList.toggle('nav-open', open);
+    scrim.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+
+  if (ui.navCollapsed) document.body.classList.add('nav-collapsed');
+  toggle.addEventListener('click', function () {
+    if (wide.matches) {
+      ui.navCollapsed = !document.body.classList.contains('nav-collapsed');
+      document.body.classList.toggle('nav-collapsed', ui.navCollapsed);
+      toggle.setAttribute('aria-expanded', String(!ui.navCollapsed));
+      save(UI_KEY, ui);
+    } else {
+      setDrawer(!document.body.classList.contains('nav-open'));
+    }
+  });
+  scrim.addEventListener('click', function () {
+    setDrawer(false);
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+      if (document.querySelector('.dialog-scrim')) closeDialog();
+      else if (document.querySelector('.picker')) closePicker();
+      else setDrawer(false);
+    }
+  });
+
+  // ------------------------------------------------------------ router
+
+  function route() {
+    var hash = decodeURIComponent(location.hash.replace(/^#/, '')) || '/';
+    var query = '';
+    var q = hash.indexOf('?');
+    if (q >= 0) {
+      query = hash.slice(q + 1);
+      hash = hash.slice(0, q);
+    }
+    var parts = hash.split('/').filter(Boolean);
+    var page = parts[0] || '';
+    var nav = 'plans';
+    var title = 'Мои планы';
+    var anchor = null;
+    closePicker();
+    setDrawer(false);
+
+    if (page === '' || page === 'plan') {
+      title = renderPlan(parts[1]) || title;
+    } else if (page === 'plans') {
+      renderPlans();
+    } else if (page === 'planner') {
+      nav = 'planner';
+      title = 'Планировщик';
+      renderPlanner(query);
+    } else if (page === 'shop') {
+      title = 'Список покупок';
+      renderShop();
+    } else if (page === 'recipes') {
+      nav = 'recipes';
+      title = 'Все рецепты';
+      renderRecipes();
+    } else if (page === 'r' && !byId[parts[1]] && DATA.renames[parts[1]]) {
+      location.replace('#/r/' + DATA.renames[parts[1]]); // a link to a renamed card
+      return;
+    } else if (page === 'r' && byId[parts[1]]) {
+      var r = byId[parts[1]];
+      nav = r.kind === 'reserve' ? 'reserve' : 'recipes';
+      title = r.title;
+      renderRecipe(r);
+    } else if (page === 'week' && DATA.weeks[parts[1]]) {
+      nav = 'week' + parts[1];
+      title = 'Неделя ' + parts[1];
+      renderWeek(parts[1], parts[2] === 'prep');
+    } else if (page === 'reserve') {
+      nav = 'reserve';
+      title = 'Запасной план';
+      renderDoc('Запасной план', 'reserve', false, null);
+    } else if (page === 'basics') {
+      nav = 'basics';
+      title = 'Основы';
+      anchor = parts[1] || null;
+      renderDoc('Основы', 'basics', true, anchor);
+    } else {
+      title = 'Не найдено';
+      main.innerHTML = '<h1>Страница не найдена</h1><p><a href="#/">На главную</a></p>';
+    }
+    document.getElementById('topbar-title').textContent = title;
+    document.title = page === '' ? 'Готовим дома' : title + ' — Готовим дома';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-nav]'), function (a) {
+      a.classList.toggle('active', a.getAttribute('data-nav') === nav);
+    });
+    var target = anchor && document.getElementById(anchor);
+    if (target) {
+      target.scrollIntoView();
+    } else if (!main.querySelector('.day.today')) {
+      window.scrollTo(0, 0);
+    }
+  }
+
+  window.addEventListener('hashchange', route);
+
+  // ------------------------------------------------------------ my plans
+
+  /** «14–20 дек.» for a week, «чт, 31 дек.» for a set. */
+  function planDates(plan) {
+    if (Core.isSet(plan)) return Core.dayLabel(plan, 0);
+    return 'с ' + Core.dayLabel(plan, 0) + ' по ' + Core.dayLabel(plan, 6);
+  }
+
+  function dishCount(plan) {
+    var n = 0;
+    if (Core.isSet(plan)) {
+      n = plan.dishes.length;
+    } else {
+      plan.days.forEach(function (day) {
+        Core.SLOTS.forEach(function (slot) {
+          if (day[slot]) n += 1;
+        });
+      });
+    }
+    return n + ' ' + (n % 10 === 1 && n % 100 !== 11 ? 'блюдо' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? 'блюда' : 'блюд');
+  }
+
+  /** Plan switcher at the top of the plan, planner and shopping list pages. */
+  function switcherHtml(plan) {
+    var store = loadStore();
+    var options = store.plans.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === plan.id ? ' selected' : '') + '>' +
+        esc(p.name) + ' · ' + esc(Core.KIND_LABEL[p.kind].toLowerCase()) + '</option>';
+    });
+    return '<div class="plan-switch no-print"><label class="field">План' +
+      '<select id="plan-switch">' + options.join('') + '</select></label>' +
+      '<a class="btn small" href="#/plans">Все планы</a></div>';
+  }
+
+  function bindSwitcher() {
+    var select = document.getElementById('plan-switch');
+    if (!select) return;
+    select.addEventListener('change', function () {
+      setCurrent(select.value);
+      route();
+    });
+  }
+
+  /** Form that creates a plan: kind, first day / cooking day, name. */
+  function createFormHtml(open) {
+    var week = Core.emptyPlan(new Date());
+    return '<form class="create-form" id="create-form"' + (open ? '' : ' hidden') + '>' +
+      '<h2>Новый план</h2>' +
+      '<fieldset class="kinds"><legend class="muted">Что планируем</legend>' +
+      '<label class="kind"><input type="radio" name="kind" value="week" checked>' +
+      '<span><span class="row-title">Неделя</span><span class="row-sub">семь дней: завтрак, обед и ужин, закупки по неделе</span></span></label>' +
+      '<label class="kind"><input type="radio" name="kind" value="set">' +
+      '<span><span class="row-title">Набор блюд</span><span class="row-sub">праздник или выходные: блюда на один день, закупка накануне</span></span></label>' +
+      '</fieldset><div class="fields">' +
+      '<label class="field"><span id="cf-date-label">Первый день недели</span><input type="date" name="date" value="' + esc(week.start) + '"></label>' +
+      '<label class="field">Название<input type="text" name="name" maxlength="60" autocomplete="off" placeholder="' + esc(Core.defaultName(week)) + '"></label>' +
+      '</div><div class="btn-row"><button class="btn primary" type="submit">Создать план</button>' +
+      (open ? '' : '<button class="btn" type="button" data-act="cancel-create">Отмена</button>') + '</div></form>';
+  }
+
+  /** Wire the create form; a created plan becomes the open one and the planner opens. */
+  function bindCreateForm() {
+    var form = document.getElementById('create-form');
+    if (!form) return;
+    function draft() {
+      var kind = form.querySelector('input[name="kind"]:checked').value;
+      var plan = kind === 'set' ? Core.emptySet(new Date()) : Core.emptyPlan(new Date());
+      var date = form.elements.date.value;
+      if (/^\d{4}-\d\d-\d\d$/.test(date)) {
+        if (kind === 'set') plan.date = date;
+        else plan.start = date;
+      }
+      return plan;
+    }
+    Array.prototype.forEach.call(form.querySelectorAll('input[name="kind"]'), function (radio) {
+      radio.addEventListener('change', function () {
+        var kind = form.querySelector('input[name="kind"]:checked').value;
+        var fresh = kind === 'set' ? Core.emptySet(new Date()) : Core.emptyPlan(new Date());
+        form.elements.date.value = kind === 'set' ? fresh.date : fresh.start;
+        document.getElementById('cf-date-label').textContent = kind === 'set' ? 'День готовки' : 'Первый день недели';
+        form.elements.name.placeholder = Core.defaultName(fresh);
+      });
+    });
+    form.elements.date.addEventListener('change', function () {
+      form.elements.name.placeholder = Core.defaultName(draft());
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var plan = draft();
+      plan.name = form.elements.name.value;
+      addPlan(plan);
+      toast('План «' + plan.name + '» создан');
+      if (location.hash === '#/planner') route();
+      else location.hash = '#/planner';
+    });
+    var cancel = form.querySelector('[data-act="cancel-create"]');
+    if (cancel) {
+      cancel.addEventListener('click', function () {
+        form.hidden = true;
+      });
+    }
+  }
+
+  function renderPlans() {
+    var store = loadStore();
+    var current = activePlan(store);
+    var html = ['<h1>Мои планы</h1>'];
+    html.push('<p class="muted">Неделя — семь дней по завтраку, обеду и ужину. Набор блюд — праздник или выходные: ' +
+      'блюда на один день без расписания, одна закупка накануне. У каждого плана свой список покупок и свои отметки.</p>');
+    if (!store.plans.length) {
+      html.push('<div class="empty"><p>Планов пока нет.</p></div>');
+    } else {
+      html.push('<div class="btn-row"><button class="btn primary" type="button" data-act="new-plan">Создать</button></div>');
+    }
+    html.push(createFormHtml(!store.plans.length));
+    if (store.plans.length) {
+      html.push('<ul class="list plans">');
+      store.plans.forEach(function (p) {
+        var isCurrent = current && p.id === current.id;
+        html.push('<li class="plan-item' + (isCurrent ? ' current' : '') + '">' +
+          '<a class="row" href="#/plan/' + esc(p.id) + '"><span class="row-title">' + esc(p.name) +
+          (isCurrent ? '<span class="badge">открыт</span>' : '') + '</span>' +
+          '<span class="row-sub">' + esc(Core.KIND_LABEL[p.kind]) + ' · ' + esc(planDates(p)) + ' · ' + esc(dishCount(p)) + '</span></a>' +
+          '<div class="plan-actions">' +
+          '<button class="btn small" type="button" data-act="rename" data-id="' + esc(p.id) + '">Переименовать</button>' +
+          '<button class="btn small" type="button" data-act="copy" data-id="' + esc(p.id) + '">Сделать копию</button>' +
+          '<button class="btn small" type="button" data-act="delete" data-id="' + esc(p.id) + '">Удалить</button>' +
+          '</div></li>');
+      });
+      html.push('</ul>');
+    }
+    main.innerHTML = html.join('');
+    bindCreateForm();
+    var newBtn = main.querySelector('[data-act="new-plan"]');
+    if (newBtn) {
+      newBtn.addEventListener('click', function () {
+        var form = document.getElementById('create-form');
+        form.hidden = false;
+        form.elements.name.focus();
+      });
+    }
+    Array.prototype.forEach.call(main.querySelectorAll('.plan-actions [data-id]'), function (btn) {
+      btn.addEventListener('click', function () {
+        planAction(btn.getAttribute('data-act'), btn.getAttribute('data-id'));
+      });
+    });
+  }
+
+  /** Rename, copy or delete a plan from the list; the open plan changes only when it is deleted. */
+  function planAction(act, id) {
+    var store = loadStore();
+    var plan = findPlan(store, id);
+    if (!plan) return;
+    if (act === 'rename') {
+      var name = window.prompt('Новое название плана', plan.name);
+      name = name === null ? '' : name.trim();
+      if (!name || name === plan.name) return;
+      plan.name = name;
+      saveStore(store);
+    } else if (act === 'copy') {
+      var copy = JSON.parse(JSON.stringify(plan));
+      copy.id = newId();
+      copy.name = uniqueName(store, plan.name + ' — копия');
+      copy.checks = {};
+      store.plans.splice(store.plans.indexOf(plan) + 1, 0, copy);
+      saveStore(store);
+      toast('Создана копия «' + copy.name + '» — без отметок покупок');
+    } else if (act === 'delete') {
+      if (!window.confirm('Удалить план «' + plan.name + '»? Его список покупок и отметки тоже удалятся.')) return;
+      store.plans = store.plans.filter(function (p) {
+        return p.id !== id;
+      });
+      if (store.current === id) store.current = store.plans.length ? store.plans[0].id : null;
+      saveStore(store);
+      toast('План «' + plan.name + '» удалён');
+    }
+    renderPlans();
+  }
+
+  // ------------------------------------------------------------ one plan
+
+  function todayIndex(plan) {
+    var today = new Date();
+    today = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    return Math.round((today - Core.dayDate(plan, 0)) / 86400000);
+  }
+
+  /** Render the open plan (or the plan `id`, which then becomes the open one); returns its name. */
+  function renderPlan(id) {
+    if (id) setCurrent(id);
+    var plan = activePlan();
+    if (!plan) {
+      renderPlans();
+      return '';
+    }
+    var html = [switcherHtml(plan), '<h1>' + esc(plan.name) + '</h1>'];
+    var set = Core.isSet(plan);
+    html.push('<p class="muted">' + (set ? 'Набор блюд · готовим ' + esc(planDates(plan)) : 'Неделя ' + esc(planDates(plan))) + '</p>');
+    if (Core.isEmpty(plan)) {
+      html.push('<div class="empty"><p>В плане пока нет блюд.</p>' +
+        '<p class="muted">' + (set ? 'Выберите блюда на праздник или выходные' : 'Выберите блюда на семь дней') +
+        ' — сайт сложит список покупок и подскажет, что сделать с вечера.</p>' +
+        '<p><a class="btn primary" href="#/planner">Выбрать блюда</a></p></div>');
+      main.innerHTML = html.join('');
+      bindSwitcher();
+      return plan.name;
+    }
+    var result = Core.shopping(DATA, plan);
+    var t = todayIndex(plan);
+    html.push('<div class="btn-row"><a class="btn primary" href="#/shop">Список покупок</a><a class="btn" href="#/planner">Изменить план</a></div>');
+    if (set) {
+      html.push('<div class="note-box">Закупка: ' + esc(Core.dayLabel(plan, -1)) + ', накануне.</div>');
+      html.push(setRemindersBlock(plan, result.reminders));
+      html.push('<section class="day' + (t === 0 ? ' today' : '') + '" id="day-0">');
+      html.push('<h3>' + esc(Core.dayLabel(plan, 0)) + (t === 0 ? ' · сегодня' : '') + '</h3>');
+      result.resolved.forEach(function (s) {
+        if (!s) return;
+        html.push('<div class="meal"><span class="meal-label">' + (s.missing ? '—' : s.portions + ' порц.') + '</span><span>' + slotText(s, true) +
+          (s.warn ? '<span class="meal-sub warn">' + esc(s.warn) + '</span>' : '') + '</span></div>');
+      });
+      html.push('</section>');
+    } else {
+      html.push(remindersBlock(plan, result.reminders, t));
+      result.resolved.forEach(function (row, i) {
+        html.push('<section class="day' + (i === t ? ' today' : '') + '" id="day-' + i + '">');
+        html.push('<h3>' + esc(Core.dayLabel(plan, i)) + (i === t ? ' · сегодня' : '') + '</h3>');
+        Core.SLOTS.forEach(function (slot) {
+          html.push('<div class="meal"><span class="meal-label">' + Core.SLOT_LABEL[slot] + '</span><span>' + slotText(row[slot], true) + '</span></div>');
+        });
+        html.push('</section>');
+      });
+    }
+    main.innerHTML = html.join('');
+    bindSwitcher();
+    var today = !set && document.getElementById('day-' + t);
+    if (today) today.scrollIntoView({ block: 'center' });
+    return plan.name;
+  }
+
+  /** Every reminder of a set: they all fall on the evening before or the cooking morning. */
+  function setRemindersBlock(plan, reminders) {
+    if (!reminders.length) return '';
+    var html = ['<div class="note-box"><strong>Что сделать заранее</strong><ul class="reminders">'];
+    reminders.forEach(function (r) {
+      html.push('<li><strong>' + esc(reminderWhen(plan, r)) + ':</strong> ' + esc(r.text) + '</li>');
+    });
+    html.push('</ul></div>');
+    return html.join('');
+  }
+
+  var MISSING_TITLE = 'Блюдо удалено из сборника';
+  var MISSING_SUB = 'его нет в этой версии сборника и в списке покупок — выберите другое';
+
+  function slotText(s, linked) {
+    if (!s) return '<span class="muted">—</span>';
+    if (s.missing) return '<span class="missing">' + MISSING_TITLE + '</span>';
+    if (s.left) {
+      var src = s.source;
+      var text = 'Разогреть запас' + (src ? ': ' + esc(src.title) : '');
+      return linked && src ? '<a href="#/r/' + src.id + '">' + text + '</a>' : text;
+    }
+    var title = esc(s.recipe.title);
+    return linked ? '<a href="#/r/' + s.recipe.id + '">' + title + '</a>' : title;
+  }
+
+  function reminderWhen(plan, r) {
+    var before = Core.isSet(plan) ? 'накануне, ' : 'накануне недели, ';
+    var label = r.day < 0 ? before + Core.dayLabel(plan, r.day) : Core.dayLabel(plan, r.day);
+    return label + (r.when === 'morning' ? ', утром' : ', вечером');
+  }
+
+  function remindersBlock(plan, reminders, t) {
+    var today = reminders.filter(function (r) {
+      return r.day === t;
+    });
+    var tomorrow = reminders.filter(function (r) {
+      return r.day === t + 1;
+    });
+    if (!today.length && !tomorrow.length) {
+      if (t < -1) return '<div class="note-box">Неделя начнётся ' + esc(Core.dayLabel(plan, 0)) + '.</div>';
+      return '';
+    }
+    var html = ['<div class="note-box"><strong>Напоминания</strong><ul class="reminders">'];
+    today.forEach(function (r) {
+      html.push('<li>Сегодня ' + (r.when === 'morning' ? 'утром' : 'вечером') + ': ' + esc(r.text) + '</li>');
+    });
+    tomorrow.forEach(function (r) {
+      html.push('<li>Завтра ' + (r.when === 'morning' ? 'утром' : 'вечером') + ': ' + esc(r.text) + '</li>');
+    });
+    html.push('</ul></div>');
+    return html.join('');
+  }
+
+  // ------------------------------------------------------------ planner
+
+  /**
+   * A plan from a shared link is added as a new plan after a confirmation;
+   * existing plans stay as they are. A link of an older schema goes through
+   * the same migrations as the stored plans.
+   */
+  function importShared(code) {
+    var link = Store.readLink(code);
+    if (link.schema > Store.SCHEMA_VERSION) {
+      toast('Ссылку сделала более новая версия сайта — нажмите «Обновить сайт»');
+      return;
+    }
+    var incoming = Store.importPlan(Core.decode(DATA, link.body), link.schema, storeContext());
+    if (!incoming) {
+      toast('Ссылка на план не читается');
+      return;
+    }
+    var name = String(incoming.name || '').trim() || Core.defaultName(incoming);
+    var what = Core.KIND_LABEL[incoming.kind].toLowerCase() + ', ' + planDates(incoming);
+    if (!window.confirm('Добавить план «' + name + '» (' + what + ') из ссылки? Ваши планы останутся как есть.')) return;
+    incoming.name = name;
+    incoming.checks = {};
+    var added = addPlan(incoming);
+    toast('План «' + added.name + '» добавлен');
+  }
+
+  function shareUrl(plan) {
+    return location.href.split('#')[0] + '#/planner?p=' + encodeURIComponent(Store.linkCode(Core.encode(DATA, plan)));
+  }
+
+  function renderPlanner(query) {
+    var shared = /(?:^|&)p=([^&]+)/.exec(query || '');
+    if (shared) {
+      importShared(shared[1]);
+      location.replace('#/planner');
+      return;
+    }
+    var plan = activePlan();
+    if (!plan) {
+      main.innerHTML = '<h1>Планировщик</h1><div class="empty"><p>Плана пока нет.</p>' +
+        '<p class="muted">Создайте неделю или набор блюд — планировщик откроет его.</p></div>' + createFormHtml(true);
+      bindCreateForm();
+      return;
+    }
+    if (Core.isSet(plan)) {
+      renderSetPlanner(plan);
+      return;
+    }
+    var resolved = Core.resolve(DATA, plan);
+    var html = [switcherHtml(plan), '<h1>Планировщик</h1>'];
+    html.push('<p class="muted">«' + esc(plan.name) + '»: выберите блюда на семь дней. Обед пустой, пока его не выберете: если вчера был ужин с запасом, его переделка стоит в списке первой.</p>');
+    html.push('<div class="fields">');
+    html.push('<label class="field">Первый день недели<input type="date" id="pl-start" value="' + esc(plan.start) + '"></label>');
+    html.push('<label class="field">Основная закупка<select id="pl-main">' +
+      '<option value="before"' + (plan.mainShop !== 'first' ? ' selected' : '') + '>накануне — ' + esc(Core.dayLabel(plan, -1)) + '</option>' +
+      '<option value="first"' + (plan.mainShop === 'first' ? ' selected' : '') + '>в первый день — ' + esc(Core.dayLabel(plan, 0)) + '</option>' +
+      '</select></label>');
+    var midOptions = ['<option value="none"' + (plan.midDow === null ? ' selected' : '') + '>не нужна — одна закупка</option>'];
+    for (var i = 1; i < 7; i++) {
+      var dow = Core.dayDate(plan, i).getDay();
+      midOptions.push('<option value="' + dow + '"' + (plan.midDow === dow ? ' selected' : '') + '>' + esc(Core.dayLabel(plan, i)) + '</option>');
+    }
+    html.push('<label class="field">Закупка в середине недели<select id="pl-mid">' + midOptions.join('') + '</select></label>');
+    html.push('</div>');
+    html.push('<div class="btn-row"><label class="field" style="flex:1 1 220px">Заполнить по меню<select id="pl-template">' +
+      '<option value="">выберите неделю…</option><option value="1">Неделя 1 (дни 0–6)</option><option value="2">Неделя 2 (дни 7–13)</option>' +
+      '<option value="3">Неделя 3 (дни 14–20)</option><option value="4">Неделя 4 (дни 21–27)</option></select></label></div>');
+
+    resolved.forEach(function (row, d) {
+      html.push('<section class="day"><h3>' + esc(Core.dayLabel(plan, d)) + '</h3>');
+      Core.SLOTS.forEach(function (slot) {
+        html.push(slotEditor(plan, row[slot], d, slot));
+      });
+      html.push('</section>');
+    });
+    html.push('<div class="btn-row"><a class="btn primary" href="#/shop">Список покупок</a>' +
+      '<button class="btn" type="button" data-act="share-plan">Поделиться планом</button>' +
+      '<button class="btn" type="button" data-act="clear">Очистить неделю</button></div>');
+    main.innerHTML = html.join('');
+    bindSwitcher();
+    var update = updatePlan;
+
+    document.getElementById('pl-start').addEventListener('change', function (e) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(e.target.value)) return;
+      update(function (p) {
+        renameWithDate(p, function () {
+          p.start = e.target.value;
+        });
+      });
+    });
+    document.getElementById('pl-main').addEventListener('change', function (e) {
+      update(function (p) {
+        p.mainShop = e.target.value;
+      });
+    });
+    document.getElementById('pl-mid').addEventListener('change', function (e) {
+      update(function (p) {
+        p.midDow = e.target.value === 'none' ? null : +e.target.value;
+      });
+    });
+    document.getElementById('pl-template').addEventListener('change', function (e) {
+      var week = +e.target.value;
+      if (!week) return;
+      var p = activePlan();
+      if (!Core.isEmpty(p) && !window.confirm('Заменить блюда недели меню ' + week + '-й недели?')) {
+        e.target.value = '';
+        return;
+      }
+      update(function (plan2) {
+        Core.template(DATA, plan2, week);
+      });
+    });
+    main.querySelector('[data-act="share-plan"]').addEventListener('click', function () {
+      var p = activePlan();
+      var url = shareUrl(p);
+      share({ title: 'План «' + p.name + '»', url: url }, url, 'Ссылка на план скопирована');
+    });
+    main.querySelector('[data-act="clear"]').addEventListener('click', function () {
+      if (!window.confirm('Убрать все блюда из плана?')) return;
+      update(function (p) {
+        p.days = Core.emptyPlan().days;
+        p.checks = {};
+      });
+    });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-slot]'), function (el) {
+      var d = +el.getAttribute('data-day');
+      var slot = el.getAttribute('data-slot');
+      var act = el.getAttribute('data-act');
+      el.addEventListener('click', function () {
+        if (act === 'pick') {
+          openPicker(d, slot, function (value) {
+            update(function (p) {
+              p.days[d][slot] = value;
+            });
+          });
+        } else if (act === 'remove') {
+          update(function (p) {
+            p.days[d][slot] = null;
+          });
+        } else if (act === 'set2') {
+          update(function (p) {
+            if (p.days[d][slot]) p.days[d][slot].p = 2;
+          });
+        } else if (act === 'plus' || act === 'minus' || act === 'auto') {
+          var shown = +el.getAttribute('data-portions');
+          update(function (p) {
+            var value = p.days[d][slot];
+            if (!value) return;
+            if (act === 'auto') delete value.p;
+            else value.p = Math.max(1, Math.min(16, shown + (act === 'plus' ? 1 : -1)));
+          });
+        }
+      });
+    });
+  }
+
+  /** Apply mutate to the open plan, store it and redraw the planner at the same scroll position. */
+  function updatePlan(mutate) {
+    var p = activePlan();
+    mutate(p);
+    savePlan(p);
+    var y = window.scrollY;
+    renderPlanner('');
+    window.scrollTo(0, y);
+  }
+
+  /** Run the date change; a plan still carrying its default name gets the name of the new date. */
+  function renameWithDate(p, change) {
+    var auto = p.name === Core.defaultName(p);
+    change();
+    if (auto) p.name = Core.defaultName(p);
+  }
+
+  /** Planner of a set: the cooking day and a flat list of dishes with portions. */
+  function renderSetPlanner(plan) {
+    var resolved = Core.resolve(DATA, plan);
+    var html = [switcherHtml(plan), '<h1>Планировщик</h1>'];
+    html.push('<p class="muted">«' + esc(plan.name) + '» — набор блюд на один день, без расписания по дням. ' +
+      'Каждое блюдо по умолчанию на ' + Core.SET_PORTIONS + ' порции, количества пересчитываются от порций карточки. Закупка одна, накануне.</p>');
+    html.push('<div class="fields">');
+    html.push('<label class="field">День готовки<input type="date" id="pl-date" value="' + esc(plan.date) + '"></label>');
+    html.push('<div class="field">Закупка<span class="set-shop">' + esc(Core.dayLabel(plan, -1)) + ', накануне</span></div>');
+    html.push('</div>');
+    html.push('<section class="day"><h3>' + esc(Core.dayLabel(plan, 0)) + '</h3>');
+    resolved.forEach(function (s, i) {
+      if (s) html.push(dishEditor(s, i));
+    });
+    html.push('<div class="slot"><button class="slot-pick" type="button" data-act="add-dish"><span class="muted">Добавить блюдо…</span></button></div>');
+    html.push('</section>');
+    html.push('<div class="btn-row"><a class="btn primary" href="#/shop">Список покупок</a>' +
+      '<button class="btn" type="button" data-act="share-plan">Поделиться планом</button>' +
+      '<button class="btn" type="button" data-act="clear">Очистить набор</button></div>');
+    main.innerHTML = html.join('');
+    bindSwitcher();
+
+    document.getElementById('pl-date').addEventListener('change', function (e) {
+      if (!/^\d{4}-\d\d-\d\d$/.test(e.target.value)) return;
+      updatePlan(function (p) {
+        renameWithDate(p, function () {
+          p.date = e.target.value;
+        });
+      });
+    });
+    main.querySelector('[data-act="add-dish"]').addEventListener('click', function () {
+      showPicker('Блюдо · ' + Core.dayLabel(plan, 0), [], DATA.recipes, function (value) {
+        updatePlan(function (p) {
+          p.dishes.push(value);
+        });
+      });
+    });
+    main.querySelector('[data-act="share-plan"]').addEventListener('click', function () {
+      var p = activePlan();
+      var url = shareUrl(p);
+      share({ title: 'План «' + p.name + '»', url: url }, url, 'Ссылка на план скопирована');
+    });
+    main.querySelector('[data-act="clear"]').addEventListener('click', function () {
+      if (!window.confirm('Убрать все блюда из набора?')) return;
+      updatePlan(function (p) {
+        p.dishes = [];
+        p.checks = {};
+      });
+    });
+    Array.prototype.forEach.call(main.querySelectorAll('[data-dish]'), function (el) {
+      var i = +el.getAttribute('data-dish');
+      var act = el.getAttribute('data-act');
+      el.addEventListener('click', function () {
+        if (act === 'pick') {
+          showPicker('Блюдо · ' + Core.dayLabel(plan, 0), [], DATA.recipes, function (value) {
+            updatePlan(function (p) {
+              p.dishes[i] = value;
+            });
+          });
+        } else if (act === 'remove') {
+          updatePlan(function (p) {
+            p.dishes.splice(i, 1);
+          });
+        } else if (act === 'plus' || act === 'minus' || act === 'auto') {
+          var shown = +el.getAttribute('data-portions');
+          updatePlan(function (p) {
+            var value = p.dishes[i];
+            if (!value) return;
+            if (act === 'auto') delete value.p;
+            else value.p = Math.max(1, Math.min(MAX_SET_PORTIONS, shown + (act === 'plus' ? 1 : -1)));
+          });
+        }
+      });
+    });
+  }
+
+  /** The body of a slot whose recipe left the collection: the notice and «Выбрать другое». */
+  function missingEditor(attrs) {
+    return '<div class="slot-missing"><span class="row-title">' + MISSING_TITLE + '</span>' +
+      '<span class="row-sub">' + MISSING_SUB + '</span>' +
+      '<button class="btn small" type="button" data-act="pick"' + attrs + '>Выбрать другое</button></div>';
+  }
+
+  function dishEditor(s, i) {
+    var attrs = ' data-dish="' + i + '"';
+    var head = '<div class="slot"><div class="slot-head"><span class="slot-label">Блюдо ' + (i + 1) + '</span>' +
+      '<button class="btn small" type="button" data-act="remove"' + attrs + ' aria-label="Убрать блюдо">Убрать</button></div>';
+    if (s.missing) return head + missingEditor(attrs) + '</div>';
+    return head +
+      '<button class="slot-pick filled" type="button" data-act="pick"' + attrs + '>' + esc(s.recipe.title) +
+      '<span class="row-sub">' + esc(recipeSub(s.recipe)) + '</span></button>' +
+      (s.warn ? '<div class="warn-box small">' + esc(s.warn) + '</div>' : '') +
+      '<div class="slot-head" style="margin-top:6px"><span class="stepper">' +
+      '<button type="button" data-act="minus" data-portions="' + s.portions + '"' + attrs + ' aria-label="Меньше порций">−</button>' +
+      '<output>' + s.portions + ' порц.</output>' +
+      '<button type="button" data-act="plus" data-portions="' + s.portions + '"' + attrs + ' aria-label="Больше порций">+</button></span>' +
+      (s.manual ? '<button class="btn small" type="button" data-act="auto"' + attrs + '>как по умолчанию</button>' : '<a class="small" href="#/r/' + s.recipe.id + '">рецепт</a>') +
+      '</div></div>';
+  }
+
+  function slotEditor(plan, s, d, slot) {
+    var attrs = ' data-day="' + d + '" data-slot="' + slot + '"';
+    var html = ['<div class="slot"><div class="slot-head"><span class="slot-label">' + Core.SLOT_LABEL[slot] + '</span>'];
+    if (s) {
+      html.push('<button class="btn small" type="button" data-act="remove"' + attrs + ' aria-label="Убрать блюдо">Убрать</button>');
+    }
+    html.push('</div>');
+    if (!s) {
+      html.push('<button class="slot-pick" type="button" data-act="pick"' + attrs + '><span class="muted">Выбрать блюдо…</span></button></div>');
+      return html.join('');
+    }
+    if (s.missing) {
+      html.push(missingEditor(attrs) + '</div>');
+      return html.join('');
+    }
+    var sub = s.left ? 'без покупок' : s.auto;
+    html.push('<button class="slot-pick filled" type="button" data-act="pick"' + attrs + '>' + slotText(s, false) +
+      (sub ? '<span class="row-sub">' + esc(sub) + '</span>' : '') + '</button>');
+    if (s.warn) html.push('<div class="warn-box small">' + esc(s.warn) + '</div>');
+    if (s.hint) {
+      html.push('<div class="note-box small slot-hint">' + esc(s.hint) +
+        ' <button class="btn small" type="button" data-act="set2"' + attrs + '>Уменьшить до 2</button></div>');
+    }
+    if (!s.left) {
+      html.push('<div class="slot-head" style="margin-top:6px"><span class="stepper">' +
+        '<button type="button" data-act="minus" data-portions="' + s.portions + '"' + attrs + ' aria-label="Меньше порций">−</button>' +
+        '<output>' + s.portions + ' порц.</output>' +
+        '<button type="button" data-act="plus" data-portions="' + s.portions + '"' + attrs + ' aria-label="Больше порций">+</button></span>' +
+        (s.manual ? '<button class="btn small" type="button" data-act="auto"' + attrs + '>как по плану</button>' : '<a class="small" href="#/r/' + s.recipe.id + '">рецепт</a>') +
+        '</div>');
+    }
+    html.push('</div>');
+    return html.join('');
+  }
+
+  // ------------------------------------------------------------ picker
+
+  var pickerState = null;
+
+  function closePicker() {
+    var el = document.querySelector('.picker');
+    if (el) el.parentNode.removeChild(el);
+    document.body.classList.remove('picker-open');
+    if (pickerState && pickerState.focus) pickerState.focus.focus();
+    pickerState = null;
+  }
+
+  /** Picker of a week slot: the lunch slot offers yesterday's dinner remake and reheat first. */
+  function openPicker(d, slot, onPick) {
+    var plan = activePlan();
+    var prev = d > 0 && plan.days[d - 1].d ? byId[plan.days[d - 1].d.r] : null;
+    var specials = [];
+    if (slot === 'l' && prev && prev.meal === 'dinner') {
+      var paired = prev.pairedLunch && byId[prev.pairedLunch];
+      var reheat = { value: { r: 'left' }, title: 'Разогреть запас: ' + prev.title, sub: 'без покупок', badge: 'из вчерашнего ужина' };
+      var remake = paired ? { value: { r: paired.id }, title: paired.title, sub: recipeSub(paired), badge: 'из вчерашнего ужина' } : null;
+      if (prev.kind === 'reserve') {
+        specials.push(reheat);
+        if (remake) specials.push(remake);
+      } else {
+        if (remake) specials.push(remake);
+        specials.push(reheat);
+      }
+    }
+    var offered = {};
+    specials.forEach(function (o) {
+      offered[o.value.r] = true;
+    });
+    var recipes = DATA.recipes.filter(function (r) {
+      return !offered[r.id];
+    });
+    showPicker(Core.SLOT_LABEL[slot] + ' · ' + Core.dayLabel(plan, d), specials, recipes, onPick);
+  }
+
+  /**
+   * Full-screen dish picker: the cards of `recipes` as on «Все рецепты» —
+   * alphabetical, dish-type chips opening on «Все», search by name or
+   * product. `specials` are suggestions shown first whatever the chip.
+   * A lunch-remake card starts from the leftovers of one particular dinner,
+   * so it stays in its type but greyed, with that dinner named; picked
+   * anyway, the planner shows its «нет запаса» warning.
+   */
+  function showPicker(heading, specials, recipes, onPick) {
+    var filter = 'all';
+    pickerState = { focus: document.activeElement };
+    var el = document.createElement('div');
+    el.className = 'picker';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-modal', 'true');
+    el.setAttribute('aria-label', 'Выбор блюда');
+    el.innerHTML =
+      '<div class="picker-head"><h2>' + esc(heading) + '</h2>' +
+      '<button class="btn" type="button" data-act="close">Закрыть</button></div>' +
+      '<div class="picker-search"><input type="search" placeholder="Название или продукт" aria-label="Поиск по названию или продукту" autocomplete="off">' +
+      chipsHtml(filter) + '</div>' +
+      '<div class="picker-list"></div>';
+    document.body.appendChild(el);
+    document.body.classList.add('picker-open');
+    var input = el.querySelector('input');
+    var list = el.querySelector('.picker-list');
+
+    function draw() {
+      var query = norm(input.value.trim());
+      var html = [];
+      var options = [];
+      function add(option) {
+        options.push(option);
+        html.push('<button class="row' + (option.badge ? ' special' : '') + (option.dim ? ' dim' : '') + '" type="button" data-i="' + (options.length - 1) + '">' +
+          '<span class="row-title">' + esc(option.title) + (option.badge ? '<span class="badge">' + esc(option.badge) + '</span>' : '') + '</span>' +
+          '<span class="row-sub">' + esc(option.sub) + '</span></button>');
+      }
+      specials.forEach(function (o) {
+        if (!query || norm(o.title).indexOf(query) >= 0) add(o);
+      });
+      var found = findRecipes(recipes, filter, query);
+      setChipCounts(el, found.counts);
+      found.groups.forEach(function (group) {
+        html.push('<div class="letter">' + esc(group.title) + '</div>');
+        group.hits.forEach(function (x) {
+          var dinner = x.r.remakeOf && byId[x.r.remakeOf];
+          add({
+            value: { r: x.r.id },
+            title: x.r.title,
+            sub: (x.r.remakeOf ? typeLabels(x.r) + ' · нужен запас ужина «' + (dinner ? dinner.title : x.r.remakeOf) + '»' : recipeSub(x.r)) +
+              (x.via ? ' · есть: ' + x.via.toLowerCase() : ''),
+            dim: !!x.r.remakeOf,
+          });
+        });
+      });
+      list.innerHTML = html.length ? html.join('') : '<p class="muted">Ничего не нашлось.</p>';
+      list.onclick = function (e) {
+        var btn = e.target.closest('button[data-i]');
+        if (!btn) return;
+        var option = options[+btn.getAttribute('data-i')];
+        closePicker();
+        onPick(option.value);
+      };
+    }
+
+    input.addEventListener('input', draw);
+    el.querySelector('[data-act="close"]').addEventListener('click', closePicker);
+    bindChips(el, function (chosen) {
+      filter = chosen;
+      draw();
+    });
+    draw();
+    input.focus();
+  }
+
+  // ------------------------------------------------------------ shopping list
+
+  /** Shopping list of the open plan; its ticks are stored in that plan. */
+  function renderShop() {
+    var plan = activePlan();
+    if (!plan) {
+      main.innerHTML = '<h1>Список покупок</h1><div class="empty"><p>Плана пока нет.</p>' +
+        '<p><a class="btn primary" href="#/plans">Создать план</a></p></div>';
+      return;
+    }
+    if (Core.isEmpty(plan)) {
+      main.innerHTML = switcherHtml(plan) + '<h1>Список покупок — ' + esc(plan.name) + '</h1>' +
+        '<div class="empty"><p>Сначала выберите блюда в план.</p>' +
+        '<p><a class="btn primary" href="#/planner">Выбрать блюда</a></p></div>';
+      bindSwitcher();
+      return;
+    }
+    var result = Core.shopping(DATA, plan);
+    var checks = plan.checks || {};
+    var html = [switcherHtml(plan), '<div class="shop">'];
+    html.push('<h1>Список покупок — ' + esc(plan.name) + '</h1>');
+    html.push('<p class="muted">' + (Core.isSet(plan) ? 'Набор блюд · готовим ' : 'Неделя ') + esc(planDates(plan)) + '</p>');
+    html.push('<div class="no-print"><div class="btn-row">' +
+      '<button class="btn primary" type="button" data-act="share">Поделиться списком</button>' +
+      '<button class="btn" type="button" data-act="print">Печать</button>' +
+      '<button class="btn" type="button" data-act="reset">Сбросить отметки</button>' +
+      '<a class="btn" href="#/planner">Изменить план</a></div>' +
+      '<p class="small muted">«Поделиться» отправляет то, что ещё не отмечено, — по строке на продукт. ' +
+      'В «Напоминаниях» вставьте текст в новый список: каждая строка станет отдельным напоминанием. ' +
+      'В «Заметках» выделите строки и нажмите кнопку списка с галочками.</p></div>');
+
+    result.shops.forEach(function (shop) {
+      html.push('<h2>' + esc(shop.label) + '</h2>');
+      if (!shop.sections.length) html.push('<p class="muted">Ничего не нужно.</p>');
+      shop.sections.forEach(function (sec) {
+        html.push('<h3>' + esc(sec.label) + '</h3>');
+        html.push(itemsList(plan, sec.lines, checks));
+      });
+    });
+    if (result.pantry.length) {
+      html.push('<h2>Проверить, что есть дома</h2>');
+      html.push(itemsList(plan, result.pantry, checks));
+    }
+    if (result.reminders.length) {
+      html.push('<div class="no-print"><h2>' + (Core.isSet(plan) ? 'Что сделать заранее' : 'Что сделать с вечера') + '</h2><ul class="reminders">');
+      result.reminders.forEach(function (r) {
+        html.push('<li><strong>' + esc(reminderWhen(plan, r)) + ':</strong> ' + esc(r.text) + '</li>');
+      });
+      html.push('</ul></div>');
+    }
+    html.push('</div>');
+    main.innerHTML = html.join('');
+    bindSwitcher();
+
+    main.querySelector('[data-act="print"]').addEventListener('click', function () {
+      window.print();
+    });
+    main.querySelector('[data-act="reset"]').addEventListener('click', function () {
+      var p = activePlan();
+      p.checks = {};
+      savePlan(p);
+      renderShop();
+    });
+    main.querySelector('[data-act="share"]').addEventListener('click', function () {
+      var text = shareText(plan, result, activePlan().checks || {});
+      share({ title: 'Список покупок — ' + plan.name, text: text }, text, 'Список скопирован');
+    });
+    Array.prototype.forEach.call(main.querySelectorAll('.items input[type="checkbox"]'), function (box) {
+      box.addEventListener('change', function () {
+        var p = activePlan();
+        p.checks = p.checks || {};
+        if (box.checked) p.checks[box.value] = true;
+        else delete p.checks[box.value];
+        savePlan(p);
+        var y = window.scrollY;
+        renderShop();
+        window.scrollTo(0, y);
+      });
+    });
+  }
+
+  function itemsList(plan, lines, checks) {
+    var sorted = lines.slice().sort(function (a, b) {
+      return (checks[a.key] ? 1 : 0) - (checks[b.key] ? 1 : 0);
+    });
+    var html = ['<ul class="items">'];
+    sorted.forEach(function (line) {
+      var done = !!checks[line.key];
+      var uses = [];
+      line.uses.forEach(function (u) {
+        var label = Core.useLabel(plan, u);
+        if (uses.indexOf(label) < 0) uses.push(label);
+      });
+      var flag = '';
+      if (line.freeze) {
+        var thaw = line.thawDays.map(function (d) {
+          return Core.dayLabel(plan, d - 1);
+        });
+        flag = 'заморозить; переложить в холодильник вечером ' + thaw.join(' и ');
+      } else if (line.late) {
+        flag = 'хранится ~' + line.item.fridge + ' дн. — ' +
+          (Core.isSet(plan) ? 'купить в день готовки, ' + Core.dayLabel(plan, 0) : 'лучше купить ближе к дню');
+      }
+      html.push('<li' + (done ? ' class="done"' : '') + '><label>' +
+        '<input type="checkbox" value="' + esc(line.key) + '"' + (done ? ' checked' : '') + '>' +
+        '<span class="item-text"><span class="item-name">' + esc(line.c) + '</span> — ' + esc(Core.lineAmount(line)) +
+        '<span class="item-uses">' + esc(uses.join('; ')) + '</span>' +
+        (flag ? '<span class="item-flag">' + esc(flag) + '</span>' : '') +
+        '</span></label></li>');
+    });
+    html.push('</ul>');
+    return html.join('');
+  }
+
+  /** Plain text for Notes/Reminders: the plan name, headers per shop and section, one product per line. */
+  function shareText(plan, result, checks) {
+    var out = [];
+    function block(title, sections) {
+      var body = [];
+      sections.forEach(function (sec) {
+        var lines = sec.lines.filter(function (line) {
+          return !checks[line.key];
+        });
+        if (!lines.length) return;
+        if (sec.label) body.push(sec.label);
+        lines.forEach(function (line) {
+          var flag = line.freeze ? ' (заморозить)' : line.late && Core.isSet(plan) ? ' (купить в день готовки)' : '';
+          body.push(line.c + ' — ' + Core.lineAmount(line) + flag);
+        });
+      });
+      if (body.length) {
+        if (out.length) out.push('');
+        out.push(title);
+        out.push.apply(out, body);
+      }
+    }
+    result.shops.forEach(function (shop) {
+      block(shop.label, shop.sections);
+    });
+    block('Проверить, что есть дома', [{ label: '', lines: result.pantry }]);
+    return ['Список покупок — ' + plan.name, ''].concat(out.length ? out : ['Всё куплено']).join('\n');
+  }
+
+  // ------------------------------------------------------------ recipes list
+
+  /** «Все рецепты»: every card, menu and reserve alike, with dish-type chips and search by name or product. */
+  function renderRecipes() {
+    var filter = TYPE_LABEL[ui.filter] ? ui.filter : 'all'; // a meal filter saved by an older version reads as «Все»
+    var html = ['<h1>Все рецепты</h1>'];
+    html.push('<input type="search" id="rc-search" placeholder="Название или продукт" aria-label="Поиск по названию или продукту" autocomplete="off" value="' + esc(ui.query || '') + '">');
+    html.push(chipsHtml(filter));
+    html.push('<p class="muted small" id="rc-count"></p><div id="rc-list"></div>');
+    main.innerHTML = html.join('');
+    var input = document.getElementById('rc-search');
+
+    function draw() {
+      var found = findRecipes(DATA.recipes, filter, norm(input.value.trim()));
+      var count = found.count;
+      var out = [];
+      setChipCounts(main, found.counts);
+      found.groups.forEach(function (group) {
+        out.push('<div class="letter">' + esc(group.title) + '</div><ul class="list">');
+        group.hits.forEach(function (hit) {
+          out.push('<li><a class="row" href="#/r/' + hit.r.id + '"><span class="row-title">' + esc(hit.r.title) +
+            (hit.r.remakeOf ? '<span class="badge">' + REMAKE_BADGE + '</span>' : '') + '</span>' +
+            '<span class="row-sub">' + esc(recipeSub(hit.r)) + (hit.via ? ' · есть: ' + esc(hit.via.toLowerCase()) : '') + '</span></a></li>');
+        });
+        out.push('</ul>');
+      });
+      document.getElementById('rc-list').innerHTML = count ? out.join('') : '<p class="muted">Ничего не нашлось.</p>';
+      document.getElementById('rc-count').textContent = count + ' ' + (count % 10 === 1 && count % 100 !== 11 ? 'рецепт' : count % 10 >= 2 && count % 10 <= 4 && (count % 100 < 10 || count % 100 >= 20) ? 'рецепта' : 'рецептов');
+    }
+
+    input.addEventListener('input', function () {
+      ui.query = input.value;
+      save(UI_KEY, ui);
+      draw();
+    });
+    bindChips(main, function (chosen) {
+      filter = ui.filter = chosen;
+      save(UI_KEY, ui);
+      draw();
+    });
+    draw();
+  }
+
+  // ------------------------------------------------------------ recipe page
+
+  function renderRecipe(r) {
+    var html = ['<article class="doc">'];
+    html.push('<h1>' + esc(r.title) + '</h1><div class="meta">');
+    r.types.forEach(function (t) {
+      html.push('<span class="tag">' + esc(TYPE_LABEL[t]) + '</span>');
+    });
+    html.push('<span class="tag">' + (r.kind === 'reserve' ? 'Запасной план' : 'в меню: ' + MEAL_LABEL[r.meal].toLowerCase() + ' дня ' + r.day) + '</span>');
+    if (r.remakeOf) html.push('<span class="tag">' + REMAKE_BADGE + '</span>');
+    if (r.level) html.push('<span class="tag">уровень ' + esc(r.level) + '</span>');
+    if (r.time) html.push('<span class="tag">' + esc(r.time) + '</span>');
+    html.push('<span class="tag">' + r.portions + ' порц.</span></div>');
+    html.push('<div class="btn-row recipe-actions no-print"><button class="btn primary" type="button" data-act="add-to-plan">Добавить в план</button></div>');
+    var links = [];
+    if (r.kind === 'calendar') {
+      var week = weekOfDay(r.day);
+      if (r.meal === 'lunch' && r.day === 15) week = 3;
+      links.push('<a href="#/week/' + week + '">Неделя ' + week + '</a>');
+    } else {
+      links.push('<a href="#/reserve">Запасной план</a>');
+    }
+    if (r.remakeOf && byId[r.remakeOf]) links.push('из ужина: <a href="#/r/' + r.remakeOf + '">' + esc(byId[r.remakeOf].title) + '</a>');
+    if (r.pairedLunch && byId[r.pairedLunch]) links.push('запас пойдёт на: <a href="#/r/' + r.pairedLunch + '">' + esc(byId[r.pairedLunch].title) + '</a>');
+    html.push('<p class="small">' + links.join(' · ') + '</p>');
+    html.push(LOADING_HTML);
+    html.push('</article>');
+    main.innerHTML = html.join('');
+    main.querySelector('[data-act="add-to-plan"]').addEventListener('click', function () {
+      openAddToPlan(r);
+    });
+    fillWhenLoaded(main.querySelector('[data-loading]'), chunkEntry(r.page, 'recipes', r.id), function (page) {
+      return '<p class="card-head">' + page.head + '</p>' + page.html;
+    });
+  }
+
+  // ------------------------------------------------------------ page chunks
+
+  // The part of a page that waits for its chunk; fillWhenLoaded replaces it.
+  var LOADING_HTML = '<div class="page-body" data-loading><p class="muted">Загрузка…</p></div>';
+
+  /** Resolve to entry `id` of the `part` ('recipes' or 'docs') of chunk `name`; a chunk without it counts as broken. */
+  function chunkEntry(name, part, id) {
+    return Boot.loadChunk(name).then(function (chunk) {
+      var entry = chunk[part] && chunk[part][id];
+      if (!entry) throw new Error('data/pages/' + name + '.json has no ' + part + ' entry ' + id);
+      return entry;
+    });
+  }
+
+  /**
+   * Fill `slot` with render(entry) once `promise` resolves, or with the
+   * failure notice and its «Обновить сайт» button; `after` runs once the
+   * content is in. Nothing happens when the user has left the page meanwhile.
+   */
+  function fillWhenLoaded(slot, promise, render, after) {
+    promise.then(function (entry) {
+      if (!slot.isConnected) return;
+      slot.innerHTML = render(entry);
+      slot.removeAttribute('data-loading');
+      if (after) after();
+    }, function (error) {
+      if (slot.isConnected) Boot.showLoadError(slot, error);
+    });
+  }
+
+  // ------------------------------------------------------------ «Добавить в план»
+
+  var NEW_SET = 'new-set';
+  var NEW_WEEK = 'new-week';
+
+  /** The meal slot a card goes to by default: breakfasts to завтрак, lunches to обед, everything else to ужин. */
+  function defaultSlot(r) {
+    return r.meal === 'breakfast' ? 'b' : r.meal === 'lunch' ? 'l' : 'd';
+  }
+
+  /**
+   * The day of a week the dialog starts on: the first day whose `slot` is
+   * empty, counting from today when today falls inside the week; when every
+   * such day is taken, today (or the first day).
+   */
+  function defaultDay(plan, slot) {
+    var t = todayIndex(plan);
+    var from = t >= 0 && t <= 6 ? t : 0;
+    for (var i = from; i < 7; i++) {
+      if (!plan.days[i][slot]) return i;
+    }
+    return from;
+  }
+
+  /** Index of the set dish cooked from recipe `id`, or −1. */
+  function dishIndex(plan, id) {
+    for (var i = 0; i < plan.dishes.length; i++) {
+      if (plan.dishes[i] && plan.dishes[i].r === id) return i;
+    }
+    return -1;
+  }
+
+  /**
+   * «Добавить в план» of a recipe page: a dialog choosing a saved plan (the
+   * open one first) or a new set / new week with the default date and name.
+   * A week takes a day and a meal slot, an occupied slot is replaced; a set
+   * takes portions, and a dish already in it gets the portions added instead
+   * of a second line. Remakes show the planner's warning but can be added.
+   * The target plan becomes the open one; a toast links to it.
+   */
+  function openAddToPlan(r) {
+    closeDialog();
+    var drafts = {};
+    drafts[NEW_SET] = Core.emptySet(new Date());
+    drafts[NEW_WEEK] = Core.emptyPlan(new Date());
+    var open = activePlan();
+    var state = { key: open ? open.id : NEW_WEEK, slot: defaultSlot(r), day: 0, dayTouched: false, portions: Core.SET_PORTIONS };
+
+    function target() {
+      return drafts[state.key] || findPlan(loadStore(), state.key);
+    }
+
+    function startDay() {
+      var plan = target();
+      if (plan && !Core.isSet(plan)) state.day = defaultDay(plan, state.slot);
+    }
+
+    var options = loadStore().plans.map(function (p) {
+      return '<option value="' + esc(p.id) + '"' + (p.id === state.key ? ' selected' : '') + '>' +
+        esc(p.name) + ' · ' + esc(Core.KIND_LABEL[p.kind].toLowerCase()) + '</option>';
+    });
+    options.push('<option value="' + NEW_SET + '"' + (state.key === NEW_SET ? ' selected' : '') + '>＋ Новый набор блюд</option>');
+    options.push('<option value="' + NEW_WEEK + '"' + (state.key === NEW_WEEK ? ' selected' : '') + '>＋ Новая неделя</option>');
+
+    var el = document.createElement('div');
+    el.className = 'dialog-scrim';
+    el.innerHTML = '<form class="dialog dialog-form" role="dialog" aria-modal="true" aria-labelledby="atp-title">' +
+      '<h2 id="atp-title">Добавить в план</h2><p class="muted">' + esc(r.title) + '</p>' +
+      '<label class="field">План<select id="atp-plan">' + options.join('') + '</select></label>' +
+      '<div id="atp-body"></div>' +
+      '<div class="btn-row"><button class="btn" type="button" data-act="cancel">Отмена</button>' +
+      '<button class="btn primary" type="submit" id="atp-ok">Добавить</button></div></form>';
+    var form = el.querySelector('form');
+    var body = el.querySelector('#atp-body');
+    var ok = el.querySelector('#atp-ok');
+
+    function weekHtml(plan) {
+      var filled = Core.resolve(DATA, plan);
+      var days = [];
+      for (var i = 0; i < 7; i++) {
+        days.push('<option value="' + i + '"' + (i === state.day ? ' selected' : '') + '>' + esc(Core.dayLabel(plan, i)) +
+          (plan.days[i][state.slot] ? ' — занят' : '') + '</option>');
+      }
+      var html = ['<label class="field">День<select id="atp-day">' + days.join('') + '</select></label>'];
+      html.push('<div class="field">Приём пищи<div class="chips" role="group" aria-label="Приём пищи">' + Core.SLOTS.map(function (slot) {
+        var on = slot === state.slot;
+        return '<button type="button" id="atp-slot-' + slot + '" data-slot="' + slot + '" class="' + (on ? 'active' : '') + '" aria-pressed="' + on + '">' +
+          Core.SLOT_LABEL[slot] + '</button>';
+      }).join('') + '</div></div>');
+      var taken = filled[state.day][state.slot];
+      if (taken) html.push('<div class="note-box small atp-taken">Сейчас здесь: ' + slotText(taken, false) + '</div>');
+      var draft = JSON.parse(JSON.stringify(plan));
+      draft.days[state.day][state.slot] = { r: r.id };
+      var warn = Core.resolve(DATA, draft)[state.day][state.slot].warn;
+      if (warn) html.push('<div class="warn-box small">' + esc(warn) + '</div>');
+      return { html: html.join(''), ok: taken ? 'Заменить' : 'Добавить' };
+    }
+
+    function setHtml(plan) {
+      var at = dishIndex(plan, r.id);
+      var have = at >= 0 ? plan.dishes[at].p || Core.SET_PORTIONS : 0;
+      var html = ['<div class="field">' + (at >= 0 ? 'Добавить порций' : 'Порции') + '<span class="stepper">' +
+        '<button type="button" id="atp-minus" data-act="minus" aria-label="Меньше порций"' + (state.portions <= 1 ? ' disabled' : '') + '>−</button>' +
+        '<output>' + state.portions + ' порц.</output>' +
+        '<button type="button" id="atp-plus" data-act="plus" aria-label="Больше порций">+</button></span></div>'];
+      if (at >= 0) html.push('<div class="note-box small atp-taken">Это блюдо уже в наборе: ' + have + ' порц. Порции прибавятся к нему, второй строки не будет.</div>');
+      var warn = Core.resolve(DATA, { kind: 'set', date: plan.date, dishes: [{ r: r.id }] })[0].warn;
+      if (warn) html.push('<div class="warn-box small">' + esc(warn) + '</div>');
+      return { html: html.join(''), ok: at >= 0 ? 'Увеличить до ' + Math.min(MAX_SET_PORTIONS, have + state.portions) + ' порц.' : 'Добавить' };
+    }
+
+    function draw() {
+      var focused = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : '';
+      var plan = target();
+      var html = [];
+      if (drafts[state.key]) {
+        html.push('<p class="small muted">Будет создан план «' + esc(uniqueName(loadStore(), Core.defaultName(plan))) + '», ' +
+          esc(Core.isSet(plan) ? 'готовим ' + planDates(plan) : planDates(plan)) + '.</p>');
+      }
+      var part = Core.isSet(plan) ? setHtml(plan) : weekHtml(plan);
+      body.innerHTML = html.join('') + part.html;
+      ok.textContent = part.ok;
+      var again = focused && el.querySelector('#' + focused);
+      if (again && !again.disabled) again.focus();
+    }
+
+    function submit() {
+      var plan = drafts[state.key] || findPlan(loadStore(), state.key);
+      if (!plan) {
+        closeDialog();
+        return;
+      }
+      if (Core.isSet(plan)) {
+        var at = dishIndex(plan, r.id);
+        if (at >= 0) {
+          plan.dishes[at].p = Math.min(MAX_SET_PORTIONS, (plan.dishes[at].p || Core.SET_PORTIONS) + state.portions);
+        } else {
+          plan.dishes.push(state.portions === Core.SET_PORTIONS ? { r: r.id } : { r: r.id, p: state.portions });
+        }
+      } else {
+        plan.days[state.day][state.slot] = { r: r.id };
+      }
+      if (drafts[state.key]) addPlan(plan);
+      else savePlan(plan);
+      closeDialog();
+      toast('Добавлено в «' + plan.name + '»', { href: '#/plan/' + plan.id, label: 'Открыть план' });
+    }
+
+    form.addEventListener('change', function (e) {
+      if (e.target.id === 'atp-plan') {
+        state.key = e.target.value;
+        state.dayTouched = false;
+        startDay();
+      } else if (e.target.id === 'atp-day') {
+        state.day = +e.target.value;
+        state.dayTouched = true;
+      }
+      draw();
+    });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      submit();
+    });
+    el.addEventListener('click', function (e) {
+      var slotBtn = e.target.closest('[data-slot]');
+      var step = e.target.closest('[data-act="minus"], [data-act="plus"]');
+      if (e.target === el || e.target.closest('[data-act="cancel"]')) {
+        closeDialog();
+      } else if (slotBtn) {
+        state.slot = slotBtn.getAttribute('data-slot');
+        if (!state.dayTouched) startDay();
+        draw();
+      } else if (step) {
+        var delta = step.getAttribute('data-act') === 'plus' ? 1 : -1;
+        state.portions = Math.max(1, Math.min(MAX_SET_PORTIONS, state.portions + delta));
+        draw();
+      }
+    });
+
+    Boot.showDialog(el);
+    startDay();
+    draw();
+    ok.focus();
+  }
+
+  // ------------------------------------------------------------ weeks
+
+  function renderWeek(n, prep) {
+    var week = DATA.weeks[n];
+    var html = ['<h1>Неделя ' + n + '</h1><p class="muted">' + esc(week.subtitle) + '</p>'];
+    html.push('<nav class="tabs" aria-label="Разделы недели">' +
+      '<a href="#/week/' + n + '"' + (prep ? '' : ' class="active" aria-current="page"') + '>Меню</a>' +
+      '<a href="#/week/' + n + '/prep"' + (prep ? ' class="active" aria-current="page"' : '') + '>Покупки и заготовки</a></nav>');
+    if (prep) {
+      html.push('<div class="doc">' + LOADING_HTML + '</div>');
+      main.innerHTML = html.join('');
+      fillWhenLoaded(main.querySelector('[data-loading]'), chunkEntry(DATA.docs['prep-' + n], 'docs', 'prep-' + n), function (doc) {
+        var toc = doc.toc.length ? '<ol class="toc">' + doc.toc.map(function (t) {
+          return '<li><a href="#/week/' + n + '/prep" data-jump="' + esc(t.id) + '">' + esc(t.title) + '</a></li>';
+        }).join('') + '</ol>' : '';
+        return toc + doc.html;
+      }, bindJumps);
+      return;
+    } else {
+      if (week.intro) html.push('<p>' + week.intro + '</p>');
+      var labels = ['Завтрак', 'Обед', 'Ужин'];
+      week.rows.forEach(function (row) {
+        html.push('<section class="day"><h3>День ' + row.day + ' · ' + esc(row.wd) + '</h3>');
+        row.cells.forEach(function (cell, i) {
+          html.push('<div class="meal"><span class="meal-label">' + labels[i] + '</span><span>' + cell.html +
+            (cell.meta ? '<span class="meal-sub">' + esc(cell.meta) + '</span>' : '') + '</span></div>');
+        });
+        html.push('</section>');
+      });
+      if (week.preface) html.push('<details class="note-box"><summary>Как устроено меню</summary><div class="doc">' + week.preface + '</div></details>');
+    }
+    main.innerHTML = html.join('');
+    bindJumps();
+  }
+
+  /** A document page (`id` of DATA.docs) with its table of contents when `withToc`; scrolls to `anchor` once loaded. */
+  function renderDoc(title, id, withToc, anchor) {
+    main.innerHTML = '<div class="doc"><h1>' + esc(title) + '</h1>' + LOADING_HTML + '</div>';
+    fillWhenLoaded(main.querySelector('[data-loading]'), chunkEntry(DATA.docs[id], 'docs', id), function (page) {
+      var toc = withToc && page.toc.length ? '<ol class="toc">' + page.toc.map(function (t) {
+        return '<li><a href="#/basics/' + esc(t.id) + '">' + esc(t.title) + '</a></li>';
+      }).join('') + '</ol>' : '';
+      return toc + page.html;
+    }, function () {
+      var target = anchor && document.getElementById(anchor);
+      if (target) target.scrollIntoView();
+    });
+  }
+
+  function bindJumps() {
+    Array.prototype.forEach.call(main.querySelectorAll('[data-jump]'), function (a) {
+      a.addEventListener('click', function (e) {
+        var target = document.getElementById(a.getAttribute('data-jump'));
+        if (target) {
+          e.preventDefault();
+          target.scrollIntoView();
+        }
+      });
+    });
+  }
+
+  // Same-page anchor links inside documents (#/basics/<id> while on Основы).
+  main.addEventListener('click', function (e) {
+    var a = e.target.closest('a[href^="#/basics/"]');
+    if (!a || location.hash.indexOf('#/basics') !== 0) return;
+    var id = decodeURIComponent(a.getAttribute('href').slice('#/basics/'.length));
+    var target = document.getElementById(id);
+    if (target) {
+      e.preventDefault();
+      history.replaceState(null, '', a.getAttribute('href'));
+      target.scrollIntoView();
+    }
+  });
+
+  // ------------------------------------------------------------ start
+
+  route();
+})();

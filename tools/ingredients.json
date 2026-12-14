@@ -1,0 +1,2626 @@
+{
+ "items": {
+  "Авокадо": {
+   "section": "veg",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false,
+   "whole": true
+  },
+  "Багет": {
+   "section": "bread",
+   "unit": "г",
+   "conv": {
+    "шт.": 280
+   },
+   "fridge": 3,
+   "freeze": true
+  },
+  "Базилик": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "пучок": 30,
+    "ст. л.": 4,
+    "горсть": 15,
+    "веточка": 2
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Баклажаны": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 300
+   },
+   "fridge": 7,
+   "freeze": false
+  },
+  "Бананы": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 150
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Барбарис сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Брокколи": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "кочан": 400
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Булгур": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.63,
+    "ст. л.": 10
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Булки длинные": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 3,
+   "freeze": true,
+   "whole": true
+  },
+  "Булочки для бургеров": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 3,
+   "freeze": true,
+   "whole": true
+  },
+  "Булочки для сэндвичей": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 3,
+   "freeze": true,
+   "whole": true
+  },
+  "Бульон говяжий": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Бульон куриный": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Бульон овощной": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Варенье": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 20,
+    "ч. л.": 7
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Вино белое сухое": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Вино красное сухое": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Вино шаосинское": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Гарам масала": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Говядина (мякоть)": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 2,
+   "freeze": true
+  },
+  "Говядина (толстый край)": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 2,
+   "freeze": true
+  },
+  "Горошек зелёный замороженный": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "мл": 0.58,
+    "cup": 140
+   },
+   "fridge": 3,
+   "freeze": true,
+   "frozen": true
+  },
+  "Горчица": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Горчица дижонская": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Гранола": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.45
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Гречка": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.71,
+    "стакан": 140
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Грудка индейки копчёная": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Дрожжи сухие быстродействующие": {
+   "section": "grocery",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.33
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Зира в зёрнах": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Зира молотая": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Изюм": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.6
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Имбирь": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 12,
+    "ч. л.": 4
+   },
+   "fridge": 21,
+   "freeze": false
+  },
+  "Йогурт густой несладкий": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "мл": 1.05,
+    "ст. л.": 15,
+    "ч. л.": 5
+   },
+   "fridge": 7,
+   "freeze": false
+  },
+  "Кабачок": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 250
+   },
+   "fridge": 7,
+   "freeze": false
+  },
+  "Кальмар": {
+   "section": "fish",
+   "unit": "г",
+   "conv": {},
+   "fridge": 2,
+   "freeze": true
+  },
+  "Каперсы": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "горсть": 20,
+    "ст. л.": 10
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Капуста белокочанная": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "кочан": 1500,
+    "шт.": 1400
+   },
+   "fridge": 14,
+   "freeze": false
+  },
+  "Капуста квашеная": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 15
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Капуста краснокочанная": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "кочан": 1000
+   },
+   "fridge": 14,
+   "freeze": false
+  },
+  "Капуста цветная": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Кардамон молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Карри (порошок)": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Картофель": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 150
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Кетчуп": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Кефир": {
+   "section": "dairy",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Кинза": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "пучок": 30,
+    "ст. л.": 4,
+    "горсть": 15,
+    "веточка": 2,
+    "мл": 0.25
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Клубника": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {},
+   "fridge": 3,
+   "freeze": true
+  },
+  "Клюква сушёная": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.5
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Кокосовая стружка": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.33,
+    "ст. л.": 5
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Коньяк": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Кориандр в зёрнах": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Кориандр молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Корица молотая": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Корнишоны": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "шт.": 10
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Крахмал кукурузный": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 10,
+    "ч. л.": 3
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Креветки": {
+   "section": "fish",
+   "unit": "г",
+   "conv": {
+    "шт.": 20
+   },
+   "fridge": 2,
+   "freeze": true,
+   "frozen": true
+  },
+  "Кубик бульонный говяжий": {
+   "section": "spices",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false,
+   "whole": true
+  },
+  "Кукуруза замороженная": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "мл": 0.58
+   },
+   "fridge": 2,
+   "freeze": true,
+   "frozen": true
+  },
+  "Кунжут": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ч. л.": 3,
+    "ст. л.": 9
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Курага": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Куриное бедро без кости и кожи": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {
+    "шт.": 130
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Куриное филе (грудка)": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {
+    "шт.": 235
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Куриные бёдра на кости": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {
+    "шт.": 170
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Курица целая": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {
+    "шт.": 1800,
+    "тушка": 1800
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Куркума молотая": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Кускус": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.72
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Лаваш тонкий": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {
+    "лист": 1
+   },
+   "fridge": 7,
+   "freeze": true,
+   "whole": true
+  },
+  "Лавровый лист": {
+   "section": "spices",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false,
+   "whole": true
+  },
+  "Лайм": {
+   "section": "veg",
+   "unit": "шт.",
+   "conv": {
+    "долька": 0.125,
+    "мл": 0.04,
+    "ч. л.": 0.2,
+    "ст. л.": 0.6
+   },
+   "fridge": 14,
+   "freeze": false,
+   "whole": true
+  },
+  "Лапша для лагмана": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Лапша яичная": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Лимон": {
+   "section": "veg",
+   "unit": "шт.",
+   "conv": {
+    "долька": 0.125,
+    "мл": 0.025,
+    "ч. л.": 0.125,
+    "ст. л.": 0.375
+   },
+   "fridge": 14,
+   "freeze": false,
+   "whole": true
+  },
+  "Листы для лазаньи": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "шт.": 20
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Лосось слабосолёный": {
+   "section": "fish",
+   "unit": "г",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Лук жемчужный": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 20
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Лук зелёный": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "перо": 5,
+    "мл": 0.2,
+    "ст. л.": 3,
+    "пучок": 50,
+    "горсть": 15
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Лук красный": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 150,
+    "мл": 0.6
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Лук репчатый": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 150,
+    "ч. л.": 5,
+    "ст. л.": 15
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Лук сушёный молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Лук-шалот": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 30,
+    "мл": 0.6
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Майонез": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {
+    "г": 1.1
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Майоран сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Макароны короткие": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Манка": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 12,
+    "ч. л.": 4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Маслины": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "мл": 0.6
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Масло кокосовое": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Масло кунжутное": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Масло оливковое": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Масло подсолнечное": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false,
+   "pantry": true
+  },
+  "Масло сливочное": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 14,
+    "ч. л.": 5
+   },
+   "fridge": 30,
+   "freeze": true
+  },
+  "Масло топлёное (гхи)": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Маффины английские": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 3,
+   "freeze": true,
+   "whole": true
+  },
+  "Мацони": {
+   "section": "dairy",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 7,
+   "freeze": false
+  },
+  "Мидии": {
+   "section": "fish",
+   "unit": "г",
+   "conv": {
+    "шт.": 30
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Мирин": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Молоко": {
+   "section": "dairy",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Молоко кокосовое": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {
+    "банка": 400
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Морковь": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 120
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Моцарелла": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 7,
+   "freeze": false
+  },
+  "Мука кукурузная": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 10,
+    "мл": 0.6
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Мука пшеничная": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 10,
+    "ч. л.": 3,
+    "мл": 0.55
+   },
+   "fridge": 999,
+   "freeze": false,
+   "pantry": true
+  },
+  "Мускатный орех молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Мята": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "пучок": 20,
+    "ст. л.": 3,
+    "лист": 0.3,
+    "горсть": 10,
+    "веточка": 1
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Мята сушёная": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Наан": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 3,
+   "freeze": true,
+   "whole": true
+  },
+  "Нут": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.85
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Огурцы": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 120
+   },
+   "fridge": 5,
+   "freeze": false
+  },
+  "Огурцы маринованные": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "горсть": 60,
+    "ст. л.": 15,
+    "шт.": 50
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Огурцы солёные": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "шт.": 70
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Орегано сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 1
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Орехи грецкие": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.5
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Орзо": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Паприка копчёная": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Паприка сладкая": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Пармезан": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 5,
+    "мл": 0.35
+   },
+   "fridge": 21,
+   "freeze": false
+  },
+  "Паста анчоусная": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "ч. л.": 5
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Паста миндальная": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 15
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Паста томатная": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 17,
+    "ч. л.": 6
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец алеппо (хлопья)": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец белый молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец душистый молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец кайенский": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец чили молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец чёрный горошком": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "шт.": 0.02
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Перец чёрный молотый": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.4
+   },
+   "fridge": 999,
+   "freeze": false,
+   "pantry": true
+  },
+  "Перловка": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 15
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Петрушка": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "пучок": 30,
+    "ст. л.": 4,
+    "горсть": 15,
+    "веточка": 2,
+    "мл": 0.25
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Пита": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 7,
+   "freeze": true,
+   "whole": true
+  },
+  "Помидоры": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 120
+   },
+   "fridge": 5,
+   "freeze": false
+  },
+  "Помидоры черри": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Приправа универсальная (Вегета)": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Приправа чили-лайм (Tajin)": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.25
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Пшено": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "стакан": 200
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Разрыхлитель": {
+   "section": "grocery",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.25
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Рикотта": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 15
+   },
+   "fridge": 5,
+   "freeze": false
+  },
+  "Рис басмати": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.8
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Рис длиннозёрный": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.83
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Рис для паэльи": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.83
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Рис для ризотто (арборио)": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.83
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Рис круглозёрный": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.85
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Розмарин свежий": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "ч. л.": 1,
+    "веточка": 1
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Розмарин сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 1
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Саке": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Салат листовой": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "лист": 10,
+    "шт.": 10,
+    "горсть": 50
+   },
+   "fridge": 3,
+   "freeze": false
+  },
+  "Салат романо": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "шт.": 300,
+    "кочан": 300
+   },
+   "fridge": 5,
+   "freeze": false
+  },
+  "Сахар": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 15,
+    "ч. л.": 5,
+    "мл": 0.85
+   },
+   "fridge": 999,
+   "freeze": false,
+   "pantry": true
+  },
+  "Сахар ванильный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.25
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сахар коричневый": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ч. л.": 4,
+    "ст. л.": 12,
+    "мл": 0.85
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сахарная пудра": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 8,
+    "ч. л.": 3
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Свёкла": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 200
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Сельдерей стеблевой": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 40,
+    "стебель": 40
+   },
+   "fridge": 14,
+   "freeze": false
+  },
+  "Семена чиа": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ч. л.": 4,
+    "ст. л.": 12
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сироп кленовый": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сливки": {
+   "section": "dairy",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Сметана": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 20,
+    "ч. л.": 7,
+    "мл": 1.0
+   },
+   "fridge": 7,
+   "freeze": false
+  },
+  "Сода пищевая": {
+   "section": "grocery",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.2
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соль": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.17
+   },
+   "fridge": 999,
+   "freeze": false,
+   "pantry": true
+  },
+  "Соус HP": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус вустерский": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус маринара": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус рыбный": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус соевый": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус соевый тёмный": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус ткемали": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус томатный": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Соус устричный": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Спагетти": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Стейк говяжий (рибай)": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {
+    "шт.": 325
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Сулугуни": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 7,
+   "freeze": false
+  },
+  "Сумах": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сухари панировочные": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.5,
+    "ст. л.": 8
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сухари панко": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 3.5,
+    "мл": 0.22,
+    "cup": 60
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Сыр грюйер": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 21,
+   "freeze": false
+  },
+  "Сыр имеретинский": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 7,
+   "freeze": false
+  },
+  "Сыр котиха": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 8
+   },
+   "fridge": 21,
+   "freeze": false
+  },
+  "Сыр сливочный": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 15
+   },
+   "fridge": 7,
+   "freeze": false
+  },
+  "Сыр твёрдый": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "ст. л.": 7,
+    "ломтик": 20
+   },
+   "fridge": 21,
+   "freeze": false
+  },
+  "Сыр чеддер": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 21,
+   "freeze": false
+  },
+  "Тахини": {
+   "section": "canned",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Творог": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 4,
+   "freeze": false
+  },
+  "Творог зернёный": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Тимьян свежий": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "ч. л.": 1,
+    "веточка": 0.5
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Тимьян сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Тмин": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Томаты вяленые в масле": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Томаты протёртые в банке": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "банка": 400,
+    "мл": 1.0
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Томаты резаные в банке": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "банка": 400
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Тортильи кукурузные": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 7,
+   "freeze": true,
+   "whole": true
+  },
+  "Тортильи пшеничные": {
+   "section": "bread",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 7,
+   "freeze": true,
+   "whole": true
+  },
+  "Травы итальянские": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.5
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Тыква": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {},
+   "fridge": 30,
+   "freeze": false
+  },
+  "Укроп": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "пучок": 30,
+    "ст. л.": 4,
+    "горсть": 15,
+    "веточка": 2,
+    "мл": 0.25,
+    "ч. л.": 1.3
+   },
+   "fridge": 4,
+   "freeze": false
+  },
+  "Уксус бальзамический": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Уксус винный белый": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Уксус столовый": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Уксус яблочный": {
+   "section": "grocery",
+   "unit": "мл",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Уцхо-сунели": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Фарш говяжий": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 1,
+   "freeze": true
+  },
+  "Фарш индейки": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 1,
+   "freeze": true
+  },
+  "Фарш куриный": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 1,
+   "freeze": true
+  },
+  "Фасоль красная консервированная": {
+   "section": "canned",
+   "unit": "г",
+   "conv": {
+    "банка": 400
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Фасоль стручковая": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {},
+   "fridge": 4,
+   "freeze": true,
+   "frozen": true
+  },
+  "Фета": {
+   "section": "dairy",
+   "unit": "г",
+   "conv": {
+    "мл": 0.6
+   },
+   "fridge": 7,
+   "freeze": false
+  },
+  "Филе индейки (грудка)": {
+   "section": "meat",
+   "unit": "г",
+   "conv": {},
+   "fridge": 2,
+   "freeze": true
+  },
+  "Филе лосося": {
+   "section": "fish",
+   "unit": "г",
+   "conv": {
+    "кусок": 170
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Филе трески": {
+   "section": "fish",
+   "unit": "г",
+   "conv": {
+    "кусок": 170
+   },
+   "fridge": 2,
+   "freeze": true
+  },
+  "Фрукты": {
+   "section": "veg",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 7,
+   "freeze": false,
+   "whole": true
+  },
+  "Хлеб": {
+   "section": "bread",
+   "unit": "г",
+   "conv": {
+    "ломтик": 30
+   },
+   "fridge": 3,
+   "freeze": true
+  },
+  "Хлеб ржаной": {
+   "section": "bread",
+   "unit": "г",
+   "conv": {
+    "ломтик": 30
+   },
+   "fridge": 3,
+   "freeze": true
+  },
+  "Хлеб тостовый": {
+   "section": "bread",
+   "unit": "г",
+   "conv": {
+    "ломтик": 25,
+    "шт.": 25
+   },
+   "fridge": 3,
+   "freeze": true
+  },
+  "Хлопья овсяные": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {
+    "мл": 0.375,
+    "ст. л.": 6
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Хлопья чили": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "г": 0.5
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Хмели-сунели": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Хумус": {
+   "section": "other",
+   "unit": "г",
+   "conv": {},
+   "fridge": 5,
+   "freeze": false
+  },
+  "Чернослив": {
+   "section": "grocery",
+   "unit": "г",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Чеснок": {
+   "section": "veg",
+   "unit": "зубчик",
+   "conv": {
+    "ч. л.": 2,
+    "ст. л.": 6,
+    "головка": 10,
+    "шт.": 10,
+    "г": 0.2
+   },
+   "fridge": 30,
+   "freeze": false
+  },
+  "Чеснок сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Шалфей сушёный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Шампиньоны": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {},
+   "fridge": 3,
+   "freeze": false
+  },
+  "Шафран": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {},
+   "fridge": 999,
+   "freeze": false
+  },
+  "Шпинат": {
+   "section": "greens",
+   "unit": "г",
+   "conv": {
+    "шт.": 40,
+    "горсть": 40
+   },
+   "fridge": 3,
+   "freeze": false
+  },
+  "Экстракт ванильный": {
+   "section": "spices",
+   "unit": "ч. л.",
+   "conv": {
+    "мл": 0.2
+   },
+   "fridge": 999,
+   "freeze": false
+  },
+  "Яблоки": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "шт.": 180
+   },
+   "fridge": 21,
+   "freeze": false
+  },
+  "Ягоды": {
+   "section": "veg",
+   "unit": "г",
+   "conv": {
+    "мл": 0.6
+   },
+   "fridge": 3,
+   "freeze": true
+  },
+  "Яйца": {
+   "section": "dairy",
+   "unit": "шт.",
+   "conv": {},
+   "fridge": 21,
+   "freeze": false,
+   "whole": true
+  }
+ },
+ "names": {
+  "авокадо": "Авокадо",
+  "английские маффины": "Маффины английские",
+  "анчоусная паста, по желанию": "Паста анчоусная",
+  "багет": "Багет",
+  "базилик и кинза": [
+   "Базилик",
+   "Кинза"
+  ],
+  "базилик свежий": "Базилик",
+  "баклажаны": "Баклажаны",
+  "бальзамический уксус": "Уксус бальзамический",
+  "банан": "Бананы",
+  "бананы переспелые": "Бананы",
+  "белое сухое вино": "Вино белое сухое",
+  "белокочанная капуста": "Капуста белокочанная",
+  "белый винный уксус": "Уксус винный белый",
+  "белый или репчатый лук": "Лук репчатый",
+  "белый молотый перец": "Перец белый молотый",
+  "белый перец": "Перец белый молотый",
+  "белый перец молотый": "Перец белый молотый",
+  "белый хлеб для тостов без корок": "Хлеб тостовый",
+  "белый хлеб для тостов или батон": "Хлеб тостовый",
+  "брокколи": "Брокколи",
+  "брокколи (соцветия)": "Брокколи",
+  "булгур крупного или среднего помола": "Булгур",
+  "булгур крупного помола": "Булгур",
+  "булки для сэндвичей или чиабатта": "Булочки для сэндвичей",
+  "булочки для бургеров": "Булочки для бургеров",
+  "бульонные кубики (говяжьи)": "Кубик бульонный говяжий",
+  "бульонный кубик говяжий": "Кубик бульонный говяжий",
+  "ванильный сахар": "Сахар ванильный",
+  "варенье": "Варенье",
+  "ванильный экстракт": "Экстракт ванильный",
+  "винный уксус белый": "Уксус винный белый",
+  "вода": "-water",
+  "вода горячая": "-water",
+  "вода для макарон": "-water",
+  "вода для пара": "-water",
+  "вода для риса": "-water",
+  "вода для тыквы (адаптация)": "-water",
+  "вода или бульон": "-water",
+  "вода или бульон (рыбный, куриный, овощной)": "-water",
+  "вода или говяжий бульон": "-water",
+  "вода или куриный бульон": "-water",
+  "вода комнатной температуры": "-water",
+  "вода от макарон": "-water",
+  "вода тёплая": "-water",
+  "вода холодная": "-water",
+  "вода, в которой варилась капуста": "-water",
+  "вустерский соус": "Соус вустерский",
+  "вустерширский соус": "Соус вустерский",
+  "выдержанный чеддер, тёртый": "Сыр чеддер",
+  "вяленые помидоры в масле": "Томаты вяленые в масле",
+  "гарам масала": "Гарам масала",
+  "говядина (лопатка или шея без крупных прослоек жира)": "Говядина (мякоть)",
+  "говядина (лопатка, шея — с прожилками жира)": "Говядина (мякоть)",
+  "говядина без кости, лопатка или шея": "Говядина (мякоть)",
+  "говядина для быстрой жарки: толстый или тонкий край, рибай, вырезка": "Говядина (толстый край)",
+  "говядина для тушения (лопатка, шея, голяшка без крупных прослоек жира)": "Говядина (мякоть)",
+  "говядина на суп: лопатка, грудинка или мякоть": "Говядина (мякоть)",
+  "говядина, лопатка": "Говядина (мякоть)",
+  "говядина, нежная часть": "Говядина (толстый край)",
+  "говядина, нежная часть (тонкий или толстый край, оковалок)": "Говядина (толстый край)",
+  "говядина: лопатка без крупных прослоек жира (в источнике — лопатка или грудинка; грудинка жирнее, поэтому здесь не предлагается — адаптация)": "Говядина (мякоть)",
+  "говядина: лопатка или шея (chuck)": "Говядина (мякоть)",
+  "говяжий бульон": "Бульон говяжий",
+  "говяжий бульон, лучше несолёный": "Бульон говяжий",
+  "говяжий бульонный кубик": "Кубик бульонный говяжий",
+  "говяжий или куриный бульон, лучше несолёный": "Бульон говяжий",
+  "говяжий фарш": "Фарш говяжий",
+  "говяжий фарш постный (жирность до 10–15 %)": "Фарш говяжий",
+  "говяжий фарш, жирность около 15 %": "Фарш говяжий",
+  "горошек замороженный": "Горошек зелёный замороженный",
+  "горчица": "Горчица",
+  "горчица дижонская": "Горчица дижонская",
+  "горчица жёлтая американская": "Горчица",
+  "горячая вода": "-water",
+  "готовая курица или индейка, по желанию": "Куриное филе (грудка)",
+  "гранола": "Гранола",
+  "грецкие орехи": "Орехи грецкие",
+  "грецкие орехи, по желанию": "Орехи грецкие",
+  "грецкие орехи, рубленые": "Орехи грецкие",
+  "греческий йогурт": "Йогурт густой несладкий",
+  "гречка": "Гречка",
+  "гречка ядрица": "Гречка",
+  "грибы шампиньоны": "Шампиньоны",
+  "грудка индейки копчёная или запечённая, тонкая нарезка": "Грудка индейки копчёная",
+  "густой йогурт без добавок (греческий)": "Йогурт густой несладкий",
+  "густой натуральный йогурт": "Йогурт густой несладкий",
+  "густой несладкий йогурт": "Йогурт густой несладкий",
+  "густой несладкий йогурт (греческий)": "Йогурт густой несладкий",
+  "дижонская горчица": "Горчица дижонская",
+  "длиннозёрный белый рис (жасмин, басмати или обычный длиннозёрный)": "Рис длиннозёрный",
+  "длинные булки": "Булки длинные",
+  "для подачи": [
+   "Бананы",
+   "Яблоки",
+   "Ягоды",
+   "Изюм",
+   "Курага",
+   "Орехи грецкие",
+   "Гранола"
+  ],
+  "дольки лайма": "Лайм",
+  "душистый перец молотый": "Перец душистый молотый",
+  "запас бефстроганова без сметаны": "-leftover",
+  "запас болоньезе": "-leftover",
+  "запас брокколи": "-leftover",
+  "запас варёного булгура": "-leftover",
+  "запас говядины": "-leftover",
+  "запас голубцов с соусом": "-leftover",
+  "запас гуляша без сметаны": "-leftover",
+  "запас запечённого картофеля": "-leftover",
+  "запас карри": "-leftover",
+  "запас кокосового молока": "-leftover",
+  "запас котлет для бургеров": "-leftover",
+  "запас куриной грудки": "-leftover",
+  "запас курицы из шашлыка": "-leftover",
+  "запас курицы с рисом": "-leftover",
+  "запас курицы терияки": "-leftover",
+  "запас курицы тикка масала с соусом": "-leftover",
+  "запас лосося": "-leftover",
+  "запас люля": "-leftover",
+  "запас паприкаша без сметаны": "-leftover",
+  "запас плова": "-leftover",
+  "запас подливы лагмана": "-leftover",
+  "запас риса": "-leftover",
+  "запас рыбы в панировке": "-leftover",
+  "запас рыбы в соусе": "-leftover",
+  "запас соуса": "-leftover",
+  "запас тартара": "-leftover",
+  "запас трески": "-leftover",
+  "запас фрикаделек в соусе": "-leftover",
+  "запас чахохбили": "-leftover",
+  "запас чашушули без кинзы": "-leftover",
+  "запас чесночного йогурта": "-leftover",
+  "запас чили": "-leftover",
+  "запас чкмерули с соусом": "-leftover",
+  "запасной стейк из дня 27": "-leftover",
+  "запасные шницели": "-leftover",
+  "зелень: кинза, укроп или зелёный лук": "Кинза",
+  "зелёный горошек замороженный": "Горошек зелёный замороженный",
+  "зелёный горошек замороженный или молодой шпинат": "Горошек зелёный замороженный",
+  "зелёный лук": "Лук зелёный",
+  "зелёный лук и петрушка": [
+   "Лук зелёный",
+   "Петрушка"
+  ],
+  "зелёный лук или укроп": "Лук зелёный",
+  "зелёный лук или шнитт-лук": "Лук зелёный",
+  "зернёный творог (cottage cheese)": "Творог зернёный",
+  "зира (кумин)": "Зира молотая",
+  "зира (кумин) в зёрнах": "Зира в зёрнах",
+  "зира (кумин) молотая": "Зира молотая",
+  "зира (кумин) целая": "Зира в зёрнах",
+  "зира молотая": "Зира молотая",
+  "изюм": "Изюм",
+  "изюм без косточек": "Изюм",
+  "изюм светлый": "Изюм",
+  "имбирь свежий": "Имбирь",
+  "имеретинский сыр, брынза или фета, раскрошенная": "Сыр имеретинский",
+  "имеретинский сыр, брынза или фета, раскрошенные": "Сыр имеретинский",
+  "итальянские или прованские травы": "Травы итальянские",
+  "йогурт без добавок": "Йогурт густой несладкий",
+  "йогурт без добавок, лучше жирный": "Йогурт густой несладкий",
+  "йогурт густой без добавок": "Йогурт густой несладкий",
+  "йогурт натуральный жирный, густой": "Йогурт густой несладкий",
+  "йогурт натуральный нежирный": "Йогурт густой несладкий",
+  "к подаче": [
+   "Сахарная пудра",
+   "Сметана",
+   "Ягоды",
+   "Варенье",
+   "Сироп кленовый",
+   "Сливки",
+   "Масло сливочное"
+  ],
+  "к подаче, по желанию (адаптация)": [
+   "Помидоры",
+   "Огурцы",
+   "Мацони"
+  ],
+  "к подаче: томатный чатни, руккола, корнишоны (в источнике)": "-skip",
+  "кабачок": "Кабачок",
+  "кабачок, небольшой": "Кабачок",
+  "кайенский перец": "Перец кайенский",
+  "кальмар": "Кальмар",
+  "каперсы мелкие": "Каперсы",
+  "капуста": "Капуста белокочанная",
+  "капуста белокочанная": "Капуста белокочанная",
+  "кардамон молотый": "Кардамон молотый",
+  "картофель": "Картофель",
+  "картофель (жёлтый, рассыпчатый)": "Картофель",
+  "картофель плотный, жёлтый (не рассыпчатый)": "Картофель",
+  "картофель средний": "Картофель",
+  "картофель, крупный": "Картофель",
+  "квашеная капуста, мелко нарубленная": "Капуста квашеная",
+  "кетчуп": "Кетчуп",
+  "кефир": "Кефир",
+  "кинза": "Кинза",
+  "кинза или зелёный лук": "Кинза",
+  "кинза или петрушка": "Кинза",
+  "кинза рубленая": "Кинза",
+  "кипяток": "-water",
+  "кленовый сироп": "Сироп кленовый",
+  "клубника": "Клубника",
+  "кокосовая стружка": "Кокосовая стружка",
+  "кокосовое масло, растопленное": "Масло кокосовое",
+  "кокосовое молоко жирное, без сахара, в банке": "Молоко кокосовое",
+  "коньяк": "Коньяк",
+  "копчёная паприка": "Паприка копчёная",
+  "кориандр в зёрнах": "Кориандр в зёрнах",
+  "кориандр молотый": "Кориандр молотый",
+  "корица": "Корица молотая",
+  "корица молотая": "Корица молотая",
+  "коричневый сахар": "Сахар коричневый",
+  "корнишоны или маринованные огурцы": "Огурцы маринованные",
+  "короткая паста (пенне, фузилли)": "Макароны короткие",
+  "короткие макароны (фузилли, перья, ригатони)": "Макароны короткие",
+  "короткие макароны: рожки, перья, спирали": "Макароны короткие",
+  "красная фасоль в банке": "Фасоль красная консервированная",
+  "красная фасоль консервированная": "Фасоль красная консервированная",
+  "красное сухое вино": "Вино красное сухое",
+  "красное сухое вино (пино нуар или другое не тяжёлое)": "Вино красное сухое",
+  "краснокочанная капуста": "Капуста краснокочанная",
+  "красный лук": "Лук красный",
+  "красный лук или лук-шалот": "Лук красный",
+  "красный лук, небольшой": "Лук красный",
+  "крахмал кукурузный": "Крахмал кукурузный",
+  "креветки": "Креветки",
+  "круглозёрный рис": "Рис круглозёрный",
+  "крупные кабачки": "Кабачок",
+  "кукуруза замороженная": "Кукуруза замороженная",
+  "кукурузная мука": "Мука кукурузная",
+  "кукурузные лепёшки (тортильи)": "Тортильи кукурузные",
+  "кукурузный крахмал": "Крахмал кукурузный",
+  "кукурузный крахмал для загущения": "Крахмал кукурузный",
+  "кунжут": "Кунжут",
+  "кунжутное масло": "Масло кунжутное",
+  "куриное бедро без кости и без кожи": "Куриное бедро без кости и кожи",
+  "куриное филе (грудка) без кожи": "Куриное филе (грудка)",
+  "куриное филе бедра без кожи": "Куриное бедро без кости и кожи",
+  "куриное филе бедра без кожи и костей": "Куриное бедро без кости и кожи",
+  "куриное филе бедра без кожи, с обрезанным жиром": "Куриное бедро без кости и кожи",
+  "куриное филе грудки без кожи": "Куриное филе (грудка)",
+  "куриные бёдра без кости и кожи": "Куриное бедро без кости и кожи",
+  "куриные бёдра на кости": "Куриные бёдра на кости",
+  "куриные бёдра на кости без кожи": "Куриные бёдра на кости",
+  "куриный бульон": "Бульон куриный",
+  "куриный бульон горячий": "Бульон куриный",
+  "куриный бульон или вода": "Бульон куриный",
+  "куриный бульон с малым количеством соли": "Бульон куриный",
+  "куриный бульон с малым количеством соли, тёплый": "Бульон куриный",
+  "куриный бульон, лучше малосольный": "Бульон куриный",
+  "куриный бульон, лучше несолёный": "Бульон куриный",
+  "куриный или овощной бульон": "Бульон куриный",
+  "куриный фарш": "Фарш куриный",
+  "куриный фарш, нежирный": "Фарш куриный",
+  "курица целая": "Курица целая",
+  "куркума молотая": "Куркума молотая",
+  "кускус быстрого приготовления (мелкий)": "Кускус",
+  "кускус быстрого приготовления, мелкий": "Кускус",
+  "лаваш или хлеб": "Лаваш тонкий",
+  "лаваш": "Лаваш тонкий",
+  "лаваш тонкий армянский": "Лаваш тонкий",
+  "лавровый лист": "Лавровый лист",
+  "лайм": "Лайм",
+  "лапша для лагмана": "Лапша для лагмана",
+  "ледяная вода": "-water",
+  "лимон": "Лимон",
+  "лимонная цедра": "Лимон",
+  "лимонный сок": "Лимон",
+  "листовой салат": "Салат листовой",
+  "листы для лазаньи сухие": "Листы для лазаньи",
+  "листья салата": "Салат листовой",
+  "листья салата (романо, айсберг, микс)": "Салат листовой",
+  "лук сушёный (луковый порошок)": "Лук сушёный молотый",
+  "лук сушёный молотый": "Лук сушёный молотый",
+  "лук-шалот": "Лук-шалот",
+  "лук-шалот, тонкими полукольцами": "Лук-шалот",
+  "луковый порошок": "Лук сушёный молотый",
+  "луковый порошок (сушёный молотый лук)": "Лук сушёный молотый",
+  "майонез": "Майонез",
+  "майоран сушёный": "Майоран сушёный",
+  "манка в тесто": "Манка",
+  "манка для формы": "Манка",
+  "маринованные корнишоны, мелко": "Огурцы маринованные",
+  "маринованные огурцы": "Огурцы маринованные",
+  "маслины каламата": "Маслины",
+  "масло": "Масло подсолнечное",
+  "масло в спрее": "Масло подсолнечное",
+  "масло для сковороды": "Масло подсолнечное",
+  "сливочное масло для сковороды": "Масло сливочное",
+  "масло для смазывания": "Масло подсолнечное",
+  "масло для фасоли": "Масло подсолнечное",
+  "масло для фольги": "Масло подсолнечное",
+  "масло подсолнечное или оливковое": "Масло подсолнечное",
+  "масло подсолнечное нерафинированное или оливковое": "Масло подсолнечное",
+  "масло растительное": "Масло подсолнечное",
+  "мелкие панировочные сухари": "Сухари панировочные",
+  "мелкий лук (жемчужный) или шалот": "Лук жемчужный",
+  "мидии": "Мидии",
+  "миндальная паста (ореховое масло)": "Паста миндальная",
+  "мирин — сладкое японское рисовое вино для готовки": "Мирин",
+  "молоко": "Молоко",
+  "молоко 2,5–3,2 %": "Молоко",
+  "молоко 3,2 %": "Молоко",
+  "молоко тёплое": "Молоко",
+  "молоко, горячее": "Молоко",
+  "молоко, слегка тёплое": "Молоко",
+  "молотая паприка": "Паприка сладкая",
+  "молотая паприка (адаптация, в источниках нет)": "Паприка сладкая",
+  "молотый чили": "Перец чили молотый",
+  "морковь": "Морковь",
+  "морковь (адаптация, в оригинале нет)": "Морковь",
+  "морковь для зажарки": "Морковь",
+  "морковь или белокочанная капуста": "Морковь",
+  "морковь, крупная": "Морковь",
+  "морковь, натёртая на крупной тёрке": "Морковь",
+  "морковь, небольшая": "Морковь",
+  "моцарелла": "Моцарелла",
+  "моцарелла или сулугуни, тёртые": "Моцарелла",
+  "моцарелла тёртая": "Моцарелла",
+  "моцарелла, кусочками": "Моцарелла",
+  "мука": "Мука пшеничная",
+  "мука в тесто": "Мука пшеничная",
+  "мука для обваливания": "Мука пшеничная",
+  "мука пшеничная": "Мука пшеничная",
+  "мускатный орех": "Мускатный орех молотый",
+  "мускатный орех молотый": "Мускатный орех молотый",
+  "мята": "Мята",
+  "мята свежая": "Мята",
+  "наан или тандырная лепёшка": "Наан",
+  "нут сухой": "Нут",
+  "овощной бульон": "Бульон овощной",
+  "овсяные хлопья, которые нужно варить": "Хлопья овсяные",
+  "огурец": "Огурцы",
+  "огурец свежий": "Огурцы",
+  "огуречный рассол": "-skip",
+  "огурцы": "Огурцы",
+  "оливковое или подсолнечное масло": "Масло оливковое",
+  "оливковое масло": "Масло оливковое",
+  "оливковое масло или сливочное масло": "Масло оливковое",
+  "орегано сушёный": "Орегано сушёный",
+  "острый перец": "Хлопья чили",
+  "острый перец алеппо (хлопья)": "Перец алеппо (хлопья)",
+  "отвар от капусты": "-water",
+  "отвар от картофеля": "-water",
+  "панировочные сухари": "Сухари панировочные",
+  "панировочные сухари панко": "Сухари панко",
+  "панко": "Сухари панко",
+  "паприка": "Паприка сладкая",
+  "паприка копчёная": "Паприка копчёная",
+  "паприка молотая": "Паприка сладкая",
+  "паприка сладкая": "Паприка сладкая",
+  "паприка сладкая молотая": "Паприка сладкая",
+  "паприка, сумах или зелень": "Паприка сладкая",
+  "пармезан": "Пармезан",
+  "пармезан для подачи": "Пармезан",
+  "пармезан и петрушка": [
+   "Пармезан",
+   "Петрушка"
+  ],
+  "пармезан или твёрдый сыр": "Пармезан",
+  "пармезан тёртый": "Пармезан",
+  "пармезан, мелко натёртый": "Пармезан",
+  "пармезан, мелко тёртый": "Пармезан",
+  "пармезан, тёртый": "Пармезан",
+  "перловка": "Перловка",
+  "петрушка": "Петрушка",
+  "петрушка и укроп": [
+   "Петрушка",
+   "Укроп"
+  ],
+  "петрушка или базилик": "Петрушка",
+  "петрушка или кинза": "Петрушка",
+  "петрушка или свежий тимьян": "Петрушка",
+  "петрушка или укроп": "Петрушка",
+  "петрушка рубленая": "Петрушка",
+  "петрушка, мелко рубленная": "Петрушка",
+  "петрушка, рубленая": "Петрушка",
+  "пита": "Пита",
+  "пищевая сода": "Сода пищевая",
+  "подсолнечное масло": "Масло подсолнечное",
+  "подсолнечное масло нерафинированное": "Масло подсолнечное",
+  "подсолнечное масло рафинированное": "Масло подсолнечное",
+  "помидор": "Помидоры",
+  "помидор (адаптация, в источниках нет)": "Помидоры",
+  "помидор или огурец": "Помидоры",
+  "помидоры": "Помидоры",
+  "помидоры и огурцы": [
+   "Помидоры",
+   "Огурцы"
+  ],
+  "помидоры или огурцы к подаче (адаптация, у jamie oliver к гренкам — помидоры на гриле)": "Помидоры",
+  "помидоры свежие": "Помидоры",
+  "помидоры черри": "Помидоры черри",
+  "помидоры, лучше «сливки»": "Помидоры",
+  "порошок карри, неострый": "Карри (порошок)",
+  "постная говядина (лопатка, вырезка, шея без жира)": "Говядина (мякоть)",
+  "постный говяжий фарш (до 10–15 % жира)": "Фарш говяжий",
+  "постный говяжий фарш или фарш индейки": "Фарш говяжий",
+  "приправа чили-лайм (tajin)": "Приправа чили-лайм (Tajin)",
+  "пшеничные лепёшки (тортильи) диаметром от 20 см": "Тортильи пшеничные",
+  "пшеничные тортильи, большие (~25 см)": "Тортильи пшеничные",
+  "пшено": "Пшено",
+  "разрыхлитель": "Разрыхлитель",
+  "разрыхлитель теста": "Разрыхлитель",
+  "рассол из банки с огурцами": "-skip",
+  "растительное масло": "Масло подсолнечное",
+  "растительное масло без запаха": "Масло подсолнечное",
+  "растительное масло без запаха для жарки": "Масло подсолнечное",
+  "растительное масло без запаха — для панко": "Масло подсолнечное",
+  "растительное масло для лука": "Масло подсолнечное",
+  "растительное масло для обжарки": "Масло подсолнечное",
+  "растительное масло или сметана": "Масло подсолнечное",
+  "растительное масло рафинированное": "Масло подсолнечное",
+  "растительное масло с высокой температурой дымления": "Масло подсолнечное",
+  "растительное масло — в яйцо": "Масло подсолнечное",
+  "растительное масло — на противень": "Масло подсолнечное",
+  "репчатый лук": "Лук репчатый",
+  "репчатый лук, крупный": "Лук репчатый",
+  "репчатый лук, небольшой": "Лук репчатый",
+  "репчатый лук, очень крупный": "Лук репчатый",
+  "репчатый лук, средний": "Лук репчатый",
+  "ржаной хлеб": "Хлеб ржаной",
+  "рикотта": "Рикотта",
+  "рикотта, творожный сыр или греческий йогурт": "Рикотта",
+  "рис": "Рис длиннозёрный",
+  "рис басмати": "Рис басмати",
+  "рис белый длиннозёрный или круглый": "Рис длиннозёрный",
+  "рис белый длиннозёрный, сырой": "Рис длиннозёрный",
+  "рис для паэльи": "Рис для паэльи",
+  "рис для ризотто (арборио)": "Рис для ризотто (арборио)",
+  "рис длиннозёрный": "Рис длиннозёрный",
+  "рис круглозёрный": "Рис круглозёрный",
+  "рис круглый или длиннозёрный": "Рис круглозёрный",
+  "розмарин сушёный": "Розмарин сушёный",
+  "рыбный соус": "Соус рыбный",
+  "саке — японское рисовое вино": "Саке",
+  "салат романо": "Салат романо",
+  "сахар": "Сахар",
+  "сахар для соуса": "Сахар",
+  "сахар коричневый": "Сахар коричневый",
+  "сахарная пудра": "Сахарная пудра",
+  "свежая зелень, мелко рубленная": "Петрушка",
+  "свежая зелень: кинза, петрушка, мята": [
+   "Кинза",
+   "Петрушка",
+   "Мята"
+  ],
+  "свежая кинза": "Кинза",
+  "свежий картофель": "Картофель",
+  "свежий помидор": "Помидоры",
+  "свежий розмарин и тимьян": [
+   "Розмарин свежий",
+   "Тимьян свежий"
+  ],
+  "свежий тимьян": "Тимьян свежий",
+  "свежий шпинат": "Шпинат",
+  "свежий шпинат, лучше молодой (листья без толстых стеблей)": "Шпинат",
+  "светлый соевый соус": "Соус соевый",
+  "свёкла": "Свёкла",
+  "семена чиа": "Семена чиа",
+  "слабосолёный лосось или сёмга, ломтиками": "Лосось слабосолёный",
+  "сливки 10–20 %": "Сливки",
+  "сливки 20–33 %": "Сливки",
+  "сливки 30–33 %": "Сливки",
+  "сливки жирные": "Сливки",
+  "сливочное масло": "Масло сливочное",
+  "сливочное масло в тесто": "Масло сливочное",
+  "сливочное масло для тостов": "Масло сливочное",
+  "сливочное масло для шпината": "Масло сливочное",
+  "сливочное масло для яиц": "Масло сливочное",
+  "сливочное масло мягкое": "Масло сливочное",
+  "сливочное масло несолёное": "Масло сливочное",
+  "сливочное масло несолёное 82,5 %": "Масло сливочное",
+  "сливочное масло растопленное": "Масло сливочное",
+  "сливочное масло холодное": "Масло сливочное",
+  "сливочное масло, растопленное": "Масло сливочное",
+  "сливочный сыр (cream cheese) комнатной температуры": "Сыр сливочный",
+  "сметана": "Сметана",
+  "сметана 15 %": "Сметана",
+  "сметана 15–20 %": "Сметана",
+  "сметана 20 %": "Сметана",
+  "сметана 20 % или жирнее": "Сметана",
+  "сметана в тесто": "Сметана",
+  "сметана и зелень": [
+   "Сметана",
+   "Укроп"
+  ],
+  "сметана или варенье, сахарная пудра": [
+   "Сметана",
+   "Сахарная пудра"
+  ],
+  "сметана к подаче": "Сметана",
+  "сметана, укроп, хлеб": [
+   "Сметана",
+   "Укроп",
+   "Хлеб"
+  ],
+  "сода": "Сода пищевая",
+  "сода пищевая": "Сода пищевая",
+  "соевый соус": "Соус соевый",
+  "соевый соус (светлый или обычный)": "Соус соевый",
+  "сок лайма": "Лайм",
+  "соленья: корнишоны (в источнике также маринованный перец чили и турнепс)": "Корнишоны",
+  "соль": "Соль",
+  "соль в воду": "Соль",
+  "соль в тесто": "Соль",
+  "соль для воды": "Соль",
+  "соль для воды, сливочное масло к картофелю": [
+   "Соль",
+   "Масло сливочное"
+  ],
+  "соль для овощей": "Соль",
+  "соль для риса": "Соль",
+  "соль и перец": [
+   "Соль",
+   "Перец чёрный молотый"
+  ],
+  "соль и чёрный или белый перец": [
+   "Соль",
+   "Перец чёрный молотый"
+  ],
+  "соль и чёрный молотый перец": [
+   "Соль",
+   "Перец чёрный молотый"
+  ],
+  "соль и чёрный перец": [
+   "Соль",
+   "Перец чёрный молотый"
+  ],
+  "соль крупная": "Соль",
+  "соль мелкая": "Соль",
+  "соль, перец": [
+   "Соль",
+   "Перец чёрный молотый"
+  ],
+  "соль, чёрный перец": [
+   "Соль",
+   "Перец чёрный молотый"
+  ],
+  "солёные огурцы (бочковые или маринованные)": "Огурцы солёные",
+  "солёный или маринованный огурец": "Огурцы солёные",
+  "соус hp (британский коричневый соус)": "Соус HP",
+  "соус к подаче": "Кетчуп",
+  "спагетти": "Спагетти",
+  "стебель сельдерея": "Сельдерей стеблевой",
+  "стейки говяжьи (рибай или стриплойн) толщиной 2,5–3 см": "Стейк говяжий (рибай)",
+  "стручковая фасоль": "Фасоль стручковая",
+  "стручковая фасоль, свежая или замороженная": "Фасоль стручковая",
+  "сулугуни": "Сулугуни",
+  "сулугуни или моцарелла для пиццы (плотная, не в рассоле), тёртая": "Сулугуни",
+  "сулугуни, тёртый": "Сулугуни",
+  "сумах": "Сумах",
+  "сумах или паприка": "Сумах",
+  "сумах, по желанию": "Сумах",
+  "сухари панировочные": "Сухари панировочные",
+  "сухари панко": "Сухари панко",
+  "сухая яичная лапша": "Лапша яичная",
+  "яичная лапша": "Лапша яичная",
+  "орзо": "Орзо",
+  "сухие быстродействующие дрожжи": "Дрожжи сухие быстродействующие",
+  "сухое белое вино": "Вино белое сухое",
+  "сухое красное вино": "Вино красное сухое",
+  "сухое красное вино, по желанию": "Вино красное сухое",
+  "сухой бульон (например, «вегета»)": "Приправа универсальная (Вегета)",
+  "сушёная клюква": "Клюква сушёная",
+  "сушёная мята": "Мята сушёная",
+  "сушёные итальянские травы": "Травы итальянские",
+  "сушёный барбарис": "Барбарис сушёный",
+  "сыр": "Сыр твёрдый",
+  "сыр твёрдый, тёртый": "Сыр твёрдый",
+  "сыр грюйер, тёртый": "Сыр грюйер",
+  "сыр котиха (солёный мексиканский)": "Сыр котиха",
+  "сыр ломтиками": "Сыр твёрдый",
+  "сыр твёрдый, натёртый": "Сыр твёрдый",
+  "сыр тёртый": "Сыр твёрдый",
+  "сыр чеддер, тёртый": "Сыр чеддер",
+  "сыр, по желанию": "Сыр твёрдый",
+  "тахини": "Тахини",
+  "тахини, по желанию": "Тахини",
+  "творог": "Творог",
+  "творог 5 %, рассыпчатый": "Творог",
+  "творог 5–9 %": "Творог",
+  "творог 5–9 %, лучше рассыпчатый (не зернёный и не творожная масса)": "Творог",
+  "твёрдый сыр, мелко тёртый": "Сыр твёрдый",
+  "твёрдый сыр, тёртый": "Сыр твёрдый",
+  "тимьян": "Тимьян свежий",
+  "тимьян сушёный": "Тимьян сушёный",
+  "ткемали — грузинский кислый соус из алычи": "Соус ткемали",
+  "тмин (семена)": "Тмин",
+  "томатная паста": "Паста томатная",
+  "томатное пюре: протёртые томаты в банке или пакете (пассата)": "Томаты протёртые в банке",
+  "томатный соус без специй (протёртые томаты, пассата)": "Томаты протёртые в банке",
+  "томатный соус маринара или протёртые томаты (пассата)": "Соус маринара",
+  "томатный соус, по желанию": "Соус томатный",
+  "томаты протёртые (crushed) в банке": "Томаты протёртые в банке",
+  "томаты протёртые (пассата) или резаные в банке": "Томаты протёртые в банке",
+  "томаты протёртые в банке": "Томаты протёртые в банке",
+  "томаты протёртые или резаные в банке": "Томаты протёртые в банке",
+  "томаты резаные в банке": "Томаты резаные в банке",
+  "томаты резаные или протёртые в банке": "Томаты резаные в банке",
+  "томаты, протёртые или мелко резаные, в банке": "Томаты протёртые в банке",
+  "томаты, протёртые или резаные, в банке": "Томаты протёртые в банке",
+  "тонкий армянский лаваш": "Лаваш тонкий",
+  "тонкий лаваш или тандырная лепёшка": "Лаваш тонкий",
+  "топлёное масло (гхи)": "Масло топлёное (гхи)",
+  "топлёное масло (гхи) или растительное масло": "Масло топлёное (гхи)",
+  "тортильи": "Тортильи пшеничные",
+  "тыква": "Тыква",
+  "тыква или картофель, по желанию": "Тыква",
+  "тыква, очищенная": "Тыква",
+  "тыква, очищенная (для тыквенного варианта, адаптация)": "Тыква",
+  "тёмный соевый соус": "Соус соевый тёмный",
+  "тёплая вода": "-water",
+  "тёртый лук": "Лук репчатый",
+  "тёртый сыр, который хорошо плавится": "Сыр твёрдый",
+  "укроп": "Укроп",
+  "укроп или зелёный лук": "Укроп",
+  "укроп или петрушка": "Укроп",
+  "укроп, мелко рубленный": "Укроп",
+  "укроп, рубленый": "Укроп",
+  "уксус": "Уксус столовый",
+  "уксус столовый 9 %": "Уксус столовый",
+  "уксус столовый 9 % или яблочный 6 %": "Уксус столовый",
+  "уксус яблочный 6 %": "Уксус яблочный",
+  "устричный соус": "Соус устричный",
+  "уцхо-сунели": "Уцхо-сунели",
+  "фарш из индейки или курицы": "Фарш индейки",
+  "фарш из куриного бедра без кожи или индейки": "Фарш куриный",
+  "фарш индейки": "Фарш индейки",
+  "фасоль красная или пёстрая консервированная": "Фасоль красная консервированная",
+  "фета": "Фета",
+  "фета или брынза": "Фета",
+  "фета, раскрошенная": "Фета",
+  "филе белой рыбы без кожи": "Филе трески",
+  "филе грудки индейки": "Филе индейки (грудка)",
+  "филе лосося без кожи": "Филе лосося",
+  "филе трески без кожи, толщиной ~2,5 см": "Филе трески",
+  "филе трески, минтая или хека без кожи": "Филе трески",
+  "фрукты": "Фрукты",
+  "хлеб": "Хлеб",
+  "хлеб для тостов к подаче": "Хлеб тостовый",
+  "хлеб к подаче": "Хлеб",
+  "хлеб тостовый или батон, ломтики толщиной ~1,5 см": "Хлеб тостовый",
+  "хлеб, лучше ржаной": "Хлеб ржаной",
+  "хлеб, лучше цельнозерновой": "Хлеб",
+  "хлеб, слегка подсохший": "Хлеб",
+  "хлопья чили": "Хлопья чили",
+  "хлопья чили или аджика": "Хлопья чили",
+  "хмели-сунели": "Хмели-сунели",
+  "холодная вода": "-water",
+  "холодная вода или отвар нута": "-water",
+  "хумус": "Хумус",
+  "цветная капуста": "Капуста цветная",
+  "чернослив без косточек": "Чернослив",
+  "чеснок": "Чеснок",
+  "чеснок для фасоли": "Чеснок",
+  "чеснок или имбирь, по желанию": "Чеснок",
+  "чеснок сушёный": "Чеснок сушёный",
+  "чеснок сушёный гранулами": "Чеснок сушёный",
+  "чеснок сушёный молотый": "Чеснок сушёный",
+  "чёрный перец": "Перец чёрный молотый",
+  "чёрный перец горошком": "Перец чёрный горошком",
+  "чёрный перец молотый": "Перец чёрный молотый",
+  "шалфей сушёный": "Шалфей сушёный",
+  "шампиньоны": "Шампиньоны",
+  "шаосинское вино (китайское рисовое вино для готовки)": "Вино шаосинское",
+  "шаосинское вино или мирин": "Вино шаосинское",
+  "шафран": "Шафран",
+  "шнитт-лук (зелёный лук)": "Лук зелёный",
+  "шнитт-лук мелко рубленный": "Лук зелёный",
+  "шпинат свежий": "Шпинат",
+  "шпинат свежий, для варианта «флорентин»": "Шпинат",
+  "яблочный уксус 6 %": "Уксус яблочный",
+  "ягоды свежие или замороженные — малина, клубника, черника, вишня без косточек, смородина": "Ягоды",
+  "яичные желтки, крупные": "Яйца",
+  "яичный желток": "Яйца",
+  "яйца": "Яйца",
+  "яйца для начинки": "Яйца",
+  "яйца комнатной температуры": "Яйца",
+  "яйца крупные": "Яйца",
+  "яйца крупные, самые свежие": "Яйца",
+  "яйца крупные, свежие, прямо из холодильника": "Яйца",
+  "яйца, крупные, прямо из холодильника": "Яйца",
+  "яйцо": "Яйца",
+  "яйцо для панировки, взбитое": "Яйца",
+  "яйцо, крупное": "Яйца"
+ }
+}
