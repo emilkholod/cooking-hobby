@@ -1,7 +1,7 @@
 /*
  * Start-up of the site, the only script index.html names. It works without
- * the data, so the «Обновить сайт» button, its question and the toasts work
- * even when nothing else arrived.
+ * the data, so the failure notice with its «Обновить сайт» button, the
+ * update banner and the toasts work even when nothing else arrived.
  *
  * 1. data/manifest.json (requested with the version below, written by
  *    tools/build.py) lists the byte length and SHA-256 of every data file.
@@ -17,12 +17,14 @@
  * «Обновить сайт» button. SHA-256 needs crypto.subtle, which browsers give
  * only to secure pages (https, localhost); elsewhere the byte length alone
  * is checked and the sidebar says so.
- * The service worker (sw.js) is registered here once start-up has settled.
+ * The service worker (sw.js) is registered here once start-up has settled;
+ * from then on boot.js watches for a new release and offers it in the
+ * «Доступна новая версия сайта» banner (see «new release» below).
  */
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-14-082049';
+  var APP_VERSION = '2026-12-14-b7789e';
   var MESSAGE = 'Данные сайта загрузились не полностью. Нажмите «Обновить сайт».';
   var NEWER_MESSAGE = 'Вышла новая версия сайта. Нажмите «Обновить сайт».';
   var STATUS_TEXT = {
@@ -48,6 +50,7 @@
     closeDialog: closeDialog,
     confirmDialog: confirmDialog,
     askRefresh: askRefresh,
+    suggestUpdate: suggestUpdate,
     loadChunk: loadChunk,
     showLoadError: showLoadError,
   };
@@ -121,10 +124,11 @@
   // ------------------------------------------------------------ «Обновить сайт»
 
   /**
-   * «Обновить сайт»: after a confirmation, drop the offline cache and the
-   * service worker and reload, so every file comes from the network again.
-   * Offline it only says that the update needs the internet. Plans and ticks
-   * stay in localStorage; the new code migrates them on load.
+   * «Обновить сайт» of the failure notice: after a confirmation, drop the
+   * offline cache and the service worker and reload, so every file comes
+   * from the network again. Offline it only says that the update needs the
+   * internet. Plans and ticks stay in localStorage; the new code migrates
+   * them on load.
    */
   function askRefresh() {
     if (navigator.onLine === false) {
@@ -135,6 +139,7 @@
   }
 
   function refreshSite() {
+    noteUpdate();
     var jobs = [];
     if (window.caches) {
       jobs.push(caches.keys().then(function (keys) {
@@ -146,9 +151,14 @@
         return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
       }));
     }
-    Promise.all(jobs).catch(function () { /* reload anyway */ }).then(function () {
-      location.reload();
-    });
+    Promise.all(jobs).catch(function () { /* reload anyway */ }).then(reload);
+  }
+
+  /** Reload the page once, however many times it is asked. */
+  function reload() {
+    if (reloading) return;
+    reloading = true;
+    location.reload();
   }
 
   /**
@@ -283,25 +293,226 @@
     return chunks[name];
   }
 
-  /** Resolve to true when the server already has the manifest of another release than this page. */
-  function newerRelease() {
-    return fetch('data/manifest.json?r=' + Date.now(), { cache: 'reload' }).then(function (response) {
+  // ------------------------------------------------------------ new release
+
+  /*
+   * A new release reaches a running page in two ways. The main one: the
+   * browser installs the new sw.js, which verifies every file and then waits
+   * (registration «updatefound», the new worker «installed» while this page
+   * has a controller). The other: data/manifest.json on the server names
+   * another version — asked on start, when the page is shown again and every
+   * CHECK_EVERY, together with a request to the browser to look for a new
+   * sw.js. Either way the banner offers «Обновить» / «Позже»; nothing reloads
+   * on its own. «Обновить» asks the waiting worker to take over and reloads
+   * once it controls the page; without a waiting worker refreshSite drops
+   * the caches and reloads.
+   */
+  var CHECK_EVERY = 30 * 60 * 1000;
+  var CHECK_GAP = 60 * 1000; // a page shown again this soon after a check does not check again
+  var TAKEOVER_WAIT = 10000; // a waiting worker that has not taken over by then gives way to refreshSite
+  var UPDATE_NOTE = 'cookbook.update'; // sessionStorage: { from, to } versions of the reload that applies an update
+  var UNKNOWN_RELEASE = 'unknown'; // a newer release whose version is not known yet
+
+  var registration = null; // of sw.js, once registered
+  var serverVersion = null; // the version data/manifest.json had on the server at the last check
+  var offered = null; // { version, worker } of the update the banner offers
+  var dismissed = null; // { version, worker } of the update «Позже» hid
+  var updating = false; // «Обновить» was pressed: the next controller change reloads
+  var reloading = false;
+  var lastCheck = 0;
+
+  /** Resolve to the version data/manifest.json has on the server now, or null when it cannot be asked. */
+  function latestVersion() {
+    // «latest» sends the request past the HTTP cache and past sw.js, which would answer with its own release.
+    return fetch('data/manifest.json?latest=' + Date.now(), { cache: 'no-store' }).then(function (response) {
+      if (!response.ok) throw new Error('data/manifest.json: HTTP ' + response.status);
       return response.json();
     }).then(function (fresh) {
-      return fresh.version !== APP_VERSION;
+      serverVersion = fresh.version || null;
+      return serverVersion;
     }, function () {
-      return false;
+      return null;
     });
+  }
+
+  /** Resolve to true when the server already has the manifest of another release than this page, which is then offered. */
+  function newerRelease() {
+    return latestVersion().then(function (version) {
+      if (!version || version === APP_VERSION) return false;
+      offerUpdate({ version: version });
+      return true;
+    });
+  }
+
+  /** The version the server had at the last check when it is not this page's, else null. */
+  function newerServerVersion() {
+    return serverVersion && serverVersion !== APP_VERSION ? serverVersion : null;
+  }
+
+  /** Ask the browser for a new sw.js and the server for its manifest; offline nothing is asked. */
+  function checkForUpdate() {
+    if (navigator.onLine === false) return;
+    lastCheck = Date.now();
+    if (registration) registration.update().catch(function () { /* the next check tries again */ });
+    newerRelease();
+  }
+
+  function checkIfDue() {
+    if (Date.now() - lastCheck >= CHECK_GAP) checkForUpdate();
+  }
+
+  /**
+   * Offer the update `found`: { version } read from the manifest, { worker }
+   * that waits, or both. What is already known of the offered update is kept,
+   * so a worker found after the manifest still carries the version.
+   */
+  function offerUpdate(found) {
+    offered = {
+      version: found.version || (offered && offered.version) || null,
+      worker: found.worker || (offered && offered.worker) || null,
+    };
+    renderUpdate();
+  }
+
+  /**
+   * Whether «Позже» hid the offered update: the same version when both are
+   * known, else the same waiting worker — so a worker of the version already
+   * hidden stays hidden, and another version shows the banner again.
+   */
+  function isDismissed() {
+    if (!offered || !dismissed) return false;
+    if (offered.version && dismissed.version) return offered.version === dismissed.version;
+    return !!offered.worker && offered.worker === dismissed.worker;
+  }
+
+  /**
+   * Offer an update because app.js met plans or a link written by a newer
+   * release, and ask the server which release it has.
+   */
+  function suggestUpdate() {
+    offerUpdate({ version: newerServerVersion() || (offered && offered.version) || UNKNOWN_RELEASE });
+    checkForUpdate();
+  }
+
+  /**
+   * Show the banner while an update is offered and «Позже» has not hidden
+   * it — but not offline, not over the failure notice (it has its own
+   * button) and not once «Обновить» is under way.
+   */
+  function renderUpdate() {
+    var banner = document.getElementById('update-banner');
+    if (!banner) return;
+    banner.hidden = !offered || isDismissed() || navigator.onLine === false || Boot.status === 'failed' || updating;
+  }
+
+  /**
+   * «Обновить»: the waiting worker (already verified) takes over and the page
+   * reloads once it controls the page; without a waiting worker, or when it
+   * does not take over in time, refreshSite. The user has already chosen to
+   * update, so nothing asks again. Plans stay in localStorage.
+   */
+  function applyUpdate() {
+    var waiting = registration && registration.waiting;
+    updating = true;
+    renderUpdate();
+    if (!waiting) {
+      refreshSite();
+      return;
+    }
+    noteUpdate();
+    waiting.postMessage({ type: 'SKIP_WAITING' });
+    setTimeout(function () {
+      if (!reloading) refreshSite();
+    }, TAKEOVER_WAIT);
+  }
+
+  /** Remember in this tab which update the reload is for, so the next page can say whether it arrived. */
+  function noteUpdate() {
+    try {
+      sessionStorage.setItem(UPDATE_NOTE, JSON.stringify({ from: APP_VERSION, to: offered && offered.version }));
+    } catch (e) {
+      /* the toast after the reload is only a courtesy */
+    }
+  }
+
+  /** The note noteUpdate left before the reload that opened this page, or null; it is read once. */
+  function takeUpdateNote() {
+    try {
+      var note = JSON.parse(sessionStorage.getItem(UPDATE_NOTE));
+      sessionStorage.removeItem(UPDATE_NOTE);
+      return note && typeof note === 'object' ? note : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /** After the reload of an update: «Сайт обновлён до версии …», or that the new release has not arrived yet. */
+  function reportUpdate(note) {
+    if (!note) return;
+    if (note.from !== APP_VERSION) toast('Сайт обновлён до версии ' + versionLabel(APP_VERSION));
+    else if (note.to) toast('Новая версия ещё не загрузилась — попробуйте обновить позже');
+  }
+
+  /** Register sw.js, offer the release a new worker installs, and check for one on start, on return and every CHECK_EVERY. */
+  function watchForUpdates() {
+    var container = 'serviceWorker' in navigator && location.protocol !== 'file:' ? navigator.serviceWorker : null;
+    if (container) {
+      container.addEventListener('controllerchange', function () {
+        // The first install also takes control of the page; only «Обновить» reloads.
+        if (updating) reload();
+      });
+      container.register('sw.js').then(function (reg) {
+        registration = reg;
+        // A worker that already waits installed a release before this page opened.
+        if (reg.waiting && container.controller) offerUpdate({ worker: reg.waiting, version: newerServerVersion() });
+        reg.addEventListener('updatefound', function () {
+          var fresh = reg.installing;
+          if (!fresh) return;
+          fresh.addEventListener('statechange', function () {
+            // Without a controller this is the first install: it activates at once and there is nothing to offer.
+            if (fresh.state === 'installed' && container.controller) offerUpdate({ worker: fresh, version: newerServerVersion() });
+          });
+        });
+      }).catch(function () {
+        /* offline support is optional */
+      });
+    }
+    checkForUpdate();
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') checkIfDue();
+    });
+    setInterval(checkForUpdate, CHECK_EVERY);
+    window.addEventListener('online', function () {
+      renderUpdate();
+      checkIfDue();
+    });
+    window.addEventListener('offline', renderUpdate);
   }
 
   // ------------------------------------------------------------ start
 
+  /** «2026-12-14 · 2a4011» for the version «2026-12-14-2a4011». */
+  function versionLabel(version) {
+    var cut = version.lastIndexOf('-');
+    return version.slice(0, cut) + ' · ' + version.slice(cut + 1);
+  }
+
   function start() {
-    var refreshButton = document.getElementById('refresh-site');
-    if (refreshButton) refreshButton.addEventListener('click', askRefresh);
     var versionLine = document.getElementById('app-version');
-    var cut = APP_VERSION.lastIndexOf('-');
-    if (versionLine) versionLine.textContent = 'Версия ' + APP_VERSION.slice(0, cut) + ' · ' + APP_VERSION.slice(cut + 1);
+    if (versionLine) versionLine.textContent = 'Версия ' + versionLabel(APP_VERSION);
+    var note = takeUpdateNote();
+    // The update this tab reloaded for has not arrived: do not offer the same one again at once.
+    if (note && note.from === APP_VERSION && note.to) dismissed = { version: note.to, worker: null };
+    var banner = document.getElementById('update-banner');
+    if (banner) {
+      banner.addEventListener('click', function (e) {
+        if (e.target.closest('[data-act="update-now"]')) applyUpdate();
+        else if (e.target.closest('[data-act="update-later"]')) {
+          dismissed = offered;
+          renderUpdate();
+        }
+      });
+    }
     // Until app.js takes over Escape, it closes the refresh question.
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && Boot.status !== 'ready') closeDialog();
@@ -324,11 +535,9 @@
       document.getElementById('topbar-title').textContent = 'Готовим дома';
       showLoadError(document.getElementById('main'));
     }).then(function () {
-      if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-        navigator.serviceWorker.register('sw.js').catch(function () {
-          /* offline support is optional */
-        });
-      }
+      renderUpdate();
+      reportUpdate(note);
+      watchForUpdates();
     });
   }
 

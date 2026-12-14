@@ -8,18 +8,22 @@
  * dishes from a recipe page through «Добавить в план» (sets, weeks, a
  * replaced slot, a remake, a new plan), checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
- * the sidebar footer (version, data self-check, «Обновить сайт» with its
- * confirmation), and starts new pages from the storage of older site
+ * the sidebar footer (version and data self-check), and starts new pages from the storage of older site
  * versions to check the migration, a reload after it and a plan holding a
  * removed recipe.
  * Pages start the way a browser starts them: index.html loads boot.js, which
  * fetches and checks the data through a simulated network. That network can
  * cut a response or change one byte of it, so the walk also checks the data
  * files against data/manifest.json, a cut or altered data/recipes.js or
- * app.js (the notice and a working «Обновить сайт», the retry), the length
- * check without crypto.subtle, a broken page chunk, and sw.js run against an
- * in-memory cache: verified precache, nothing unverified cached or served,
- * a failed install, and a recipe page rendered offline from the cache.
+ * app.js (the notice and its working «Обновить сайт» with the confirmation),
+ * the retry, the length check without crypto.subtle, a broken page chunk,
+ * and sw.js run against an in-memory cache: verified precache, nothing
+ * unverified cached or served, a failed install, and a recipe page rendered
+ * offline from the cache. Last, the update banner «Доступна новая версия
+ * сайта» with a simulated navigator.serviceWorker: a waiting worker,
+ * «Обновить» (SKIP_WAITING, one reload, plans kept, the toast after it),
+ * «Позже», a newer manifest without a waiting worker (the full refresh), the
+ * first install and offline (no banner).
  * Prints what it checked and exits non-zero if anything failed.
  * Usage: node tools/check_ui.js
  */
@@ -109,17 +113,27 @@ class SiteLoader extends ResourceLoader {
 /**
  * Run sw.js against an in-memory CacheStorage and `network`, through its
  * install and activate steps; returns { caches, installed, handle(url) }.
- * `installed` is false when the install step failed.
+ * `installed` is false when the install step failed. `options.waits` stops
+ * after install, as a worker does while an older one controls the pages:
+ * message(data) delivers a page's postMessage, `skipped` counts the calls of
+ * self.skipWaiting(), onSkip(fn) runs fn on each, activate() runs the
+ * activate step.
  */
-async function startWorker() {
+async function startWorker(options = {}) {
   const listeners = {};
   const caches = memoryCaches();
+  let skipped = 0;
+  let onSkip = null;
   const self = {
     location: new URL('sw.js', BASE),
     addEventListener: (type, fn) => {
       listeners[type] = fn;
     },
-    skipWaiting: () => Promise.resolve(),
+    skipWaiting: () => {
+      skipped += 1;
+      if (onSkip) onSkip();
+      return Promise.resolve();
+    },
     clients: { claim: () => Promise.resolve() },
   };
   const context = vm.createContext({
@@ -136,7 +150,7 @@ async function startWorker() {
   let installed = true;
   try {
     await run('install');
-    await run('activate');
+    if (!options.waits) await run('activate');
   } catch (e) {
     installed = false;
   }
@@ -145,6 +159,14 @@ async function startWorker() {
     installed,
     FILES: context.FILES,
     CACHE: context.CACHE,
+    get skipped() {
+      return skipped;
+    },
+    message: (data) => listeners.message({ data }),
+    onSkip: (fn) => {
+      onSkip = fn;
+    },
+    activate: () => run('activate'),
     handle(url) {
       let answer = null;
       listeners.fetch({ request: new Request(url), respondWith: (p) => (answer = p) });
@@ -203,8 +225,12 @@ async function settle() {
  * and checks the data and the app scripts through `request`. `seed` is
  * written to localStorage (as JSON) before the app runs, `raw` as stored
  * strings — a snapshot of a previous page. `options.subtle === false` takes
- * crypto.subtle away, as on a page that is not a secure context. Resolves
- * once start-up has settled, ready or failed.
+ * crypto.subtle away, as on a page that is not a secure context.
+ * `options.serviceWorker` becomes navigator.serviceWorker (see
+ * serviceWorkerContainer), `options.session` is written to sessionStorage as
+ * stored strings (the tab a reload keeps), `options.offline` starts the page
+ * with navigator.onLine false. Resolves once start-up has settled, ready or
+ * failed.
  */
 async function boot(seed, raw, options = {}) {
   // Each page keeps its own lists, so a late error of the previous page is not counted here.
@@ -232,6 +258,9 @@ async function boot(seed, raw, options = {}) {
       const crypto = options.subtle === false ? { getRandomValues: (a) => nodeCrypto.webcrypto.getRandomValues(a) } : nodeCrypto.webcrypto;
       Object.defineProperty(w, 'crypto', { configurable: true, value: crypto });
       for (const [key, value] of Object.entries(raw || {})) w.localStorage.setItem(key, value);
+      for (const [key, value] of Object.entries(options.session || {})) w.sessionStorage.setItem(key, value);
+      if (options.serviceWorker) Object.defineProperty(w.navigator, 'serviceWorker', { configurable: true, value: options.serviceWorker });
+      if (options.offline) Object.defineProperty(w.navigator, 'onLine', { configurable: true, get: () => false });
       w.matchMedia = () => ({ matches: false, addListener() {}, addEventListener() {} });
       w.scrollTo = () => {};
       w.Element.prototype.scrollIntoView = function () {};
@@ -284,7 +313,7 @@ const alphabetical = (list) => list.every((r, i) => !i || list[i - 1].title.repl
 const chipLabels = (container) => [...container.querySelectorAll('.chips [data-filter]')].map((b) => b.querySelector('.chip-label').textContent);
 const chipCount = (container, filter) => +container.querySelector(`.chips [data-filter="${filter}"] .chip-count`).textContent;
 const activeChip = (container) => container.querySelector('.chips button.active').getAttribute('data-filter');
-const TYPE_CHIPS = 'Все / Каши / Блюда из яиц / Блины, оладьи, сырники / Супы / Горячее / Гарниры / Салаты / Сэндвичи и роллы / Выпечка и тесто / Закуски и соусы';
+const TYPE_CHIPS = 'Все / Каши / Блюда из яиц / Блины, оладьи, сырники / Супы / Горячее / Гарниры / Салаты / Сэндвичи и роллы / Выпечка и тесто / Закуски и соусы / Десерты';
 function typeIdOf(label) {
   return window.COOKBOOK.dishTypes.find((t) => t.label === label).id;
 }
@@ -367,13 +396,13 @@ expect(navLabels.join(' / ') === 'Мои планы / Планировщик / �
 expect(main.textContent.includes('Планов пока нет') && !doc.getElementById('create-form').hidden, 'start page without plans shows «Мои планы» with the create form open');
 expect(store() && store().schema === 2 && store().plans.length === 0, 'first visit writes an empty envelope');
 
-// ------------------------------------------------------------ sidebar footer: version and «Обновить сайт»
+// ------------------------------------------------------------ sidebar footer: version and self-check
 const foot = doc.querySelector('#sidebar > footer.sidebar-foot');
 const versionLine = foot && foot.querySelector('#app-version');
 const app = window.COOKBOOK.app;
-expect(!!foot && foot === doc.getElementById('sidebar').lastElementChild && !!foot.querySelector('#refresh-site') && !!versionLine &&
-  foot.querySelector('#refresh-site').compareDocumentPosition(versionLine) === window.Node.DOCUMENT_POSITION_FOLLOWING,
-  'the sidebar ends with its footer: «Обновить сайт», then the version line');
+expect(!!foot && foot === doc.getElementById('sidebar').lastElementChild && versionLine === foot.firstElementChild &&
+  foot.children.length === 2 && !foot.querySelector('button') && !doc.getElementById('refresh-site'),
+  'the sidebar ends with its footer: the version line and the self-check, no «Обновить сайт» button (the update banner replaces it)');
 expect(versionLine && versionLine.textContent === `Версия ${app.date} · ${app.hash}` && /^\d{4}-\d\d-\d\d$/.test(app.date) && /^[0-9a-f]{6}$/.test(app.hash),
   `version shown in the footer (${versionLine && versionLine.textContent})`);
 const sw = fs.readFileSync(path.join(site, 'sw.js'), 'utf8');
@@ -387,34 +416,16 @@ const rule = (selector) => (css.match(new RegExp('\\n' + selector.replace(/[.*]/
 expect(/display: flex/.test(rule('.sidebar')) && /flex-direction: column/.test(rule('.sidebar')) && /overflow-y: auto/.test(rule('.nav')) &&
   /min-height: 0/.test(rule('.nav')) && /flex: none/.test(rule('.sidebar-foot')) && /safe-area-inset-bottom/.test(rule('.sidebar-foot')),
   'sidebar is a flex column: the nav list scrolls, the footer stays at the bottom above the safe area');
-const refresh = doc.getElementById('refresh-site');
-cacheKeyCalls = 0;
-click(refresh);
-let dialog = doc.querySelector('.dialog-scrim [role="alertdialog"]');
-expect(!!dialog && dialog.querySelector('p').textContent === 'Обновить сайт? Файлы и рецепты загрузятся заново, планы и отметки сохранятся.' &&
-  [...dialog.querySelectorAll('button')].map((b) => b.textContent).join(' / ') === 'Отмена / Обновить' && cacheKeyCalls === 0,
-  '«Обновить сайт» first asks: «Обновить сайт? …» with «Обновить» / «Отмена», nothing dropped yet');
-click(dialog.querySelector('[data-act="cancel"]'));
-expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0, '«Отмена» closes the question and drops nothing');
-click(refresh);
-click(doc.querySelector('.dialog-scrim [data-act="ok"]'));
-expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 1, '«Обновить» drops the caches and the service worker, then reloads');
-Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
-cacheKeyCalls = 0;
-click(refresh);
-expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0 && doc.getElementById('toast').textContent.includes('нужен интернет'),
-  `offline the button only says that updating needs the internet (${doc.getElementById('toast').textContent})`);
-delete window.navigator.onLine;
 
 const allRecipes = window.COOKBOOK.recipes;
 expect(allRecipes.every((r) => r.types.length >= 1 && r.types.every((t) => window.COOKBOOK.dishTypes.some((d) => d.id === t))),
   'every recipe carries at least one known dish type');
 go('#/recipes');
 const rows = main.querySelectorAll('.list a.row');
-expect(rows.length === 111, `all recipes listed (${rows.length})`);
+expect(rows.length === 112, `all recipes listed (${rows.length})`);
 expect(chipLabels(main).join(' / ') === TYPE_CHIPS, `«Все рецепты» has the dish-type chips (${chipLabels(main).join(' / ')})`);
 expect(!/Завтраки|Обеды|Ужины/.test(chipLabels(main).join()), 'no meal chips on «Все рецепты»');
-expect(chipCount(main, 'all') === 111, `chip «Все» counts 111 (${chipCount(main, 'all')})`);
+expect(chipCount(main, 'all') === 112, `chip «Все» counts 112 (${chipCount(main, 'all')})`);
 for (const type of window.COOKBOOK.dishTypes) {
   click(main.querySelector(`[data-filter="${type.id}"]`));
   const shown = rowRecipes(main);
@@ -447,7 +458,7 @@ expect(mainHits.some((r) => r.kind === 'reserve') && mainHits.some((r) => r.kind
 expect(!doc.getElementById('rc-reserve') && !main.textContent.includes('запасной план'),
   'no «из запасного плана» toggle and no reserve mark in the list');
 click(main.querySelector('[data-filter="all"]'));
-expect(main.querySelectorAll('.list a.row').length === 111, '«Все» shows every card');
+expect(main.querySelectorAll('.list a.row').length === 112, '«Все» shows every card');
 go('#/r/day05-breakfast-breakfast-burrito');
 const tags = [...main.querySelectorAll('.meta .tag')].map((t) => t.textContent);
 expect(tags.includes('Блюда из яиц') && tags.includes('Сэндвичи и роллы') && tags.includes('в меню: завтрак дня 5'),
@@ -1014,12 +1025,20 @@ async function expectRecoverable(what, scriptCut) {
   expect(!!question && question.querySelector('p').textContent.startsWith('Обновить сайт?'), `${what}: the button in the notice asks «Обновить сайт?»`);
   doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape' }));
   expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0, `${what}: Escape closes the question`);
+  click(notice.querySelector('[data-act="refresh-site"]'));
+  const asked = doc.querySelector('.dialog-scrim [role="alertdialog"]');
+  expect(!!asked && asked.querySelector('p').textContent === 'Обновить сайт? Файлы и рецепты загрузятся заново, планы и отметки сохранятся.' &&
+    [...asked.querySelectorAll('button')].map((b) => b.textContent).join(' / ') === 'Отмена / Обновить',
+    `${what}: the question reads «Обновить сайт? …» with «Отмена» / «Обновить»`);
+  click(asked.querySelector('[data-act="cancel"]'));
+  expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0, `${what}: «Отмена» closes the question and drops nothing`);
   const plansBefore = window.localStorage.getItem(DATA_KEY);
-  click(doc.getElementById('refresh-site'));
+  click(notice.querySelector('[data-act="refresh-site"]'));
   click(doc.querySelector('.dialog-scrim [data-act="ok"]'));
   await until(() => cacheKeyCalls === 1, 'the refresh');
   expect(window.localStorage.getItem(DATA_KEY) === plansBefore && JSON.parse(plansBefore).plans.length === 1,
-    `${what}: the sidebar «Обновить сайт» drops the caches and keeps the saved plans`);
+    `${what}: «Обновить» drops the caches and keeps the saved plans`);
+  expect(doc.getElementById('update-banner').hidden, `${what}: no update banner over the failure notice`);
 }
 const savedWeek = { [DATA_KEY]: { schema: 2, app: '', savedAt: '', current: 'pkeep', plans: [Object.assign(window.PlannerCore.emptyPlan(new Date(2026, 11, 13)), { id: 'pkeep', name: 'Сохранённая', start: '2026-12-13', checks: {} })] } };
 const recipesBytes = manifest.files['data/recipes.js'].bytes;
@@ -1035,7 +1054,7 @@ resetNet();
 net.cut['data/recipes.js'] = { keep: Math.floor(recipesBytes / 2), times: 1 };
 await boot();
 go('#/recipes');
-expect(window.CookbookBoot.status === 'ready' && main.querySelectorAll('.list a.row').length === 111 && doc.getElementById('data-status').textContent === 'Данные проверены ✓',
+expect(window.CookbookBoot.status === 'ready' && main.querySelectorAll('.list a.row').length === 112 && doc.getElementById('data-status').textContent === 'Данные проверены ✓',
   'cut once, data/recipes.js arrives whole on the retry and the site works');
 
 resetNet();
@@ -1133,6 +1152,243 @@ await settle();
 expect(main.textContent.includes('отмерить 0,5 и 0,25 ложки'), 'offline «Основы» renders from the cache too');
 worker = null;
 resetNet();
+
+// ------------------------------------------------------------ update notice: «Доступна новая версия сайта»
+{
+  /**
+   * navigator.serviceWorker of a page, driven by workers of startWorker:
+   * `active` controls the page from the start (none: the first visit),
+   * `waiting` already waits. newRelease(w) plays the browser installing a new
+   * sw.js while the page runs (updatefound, then «installed», and it waits);
+   * firstInstall(w) the first visit's install, which activates at once and
+   * takes control. A waiting worker's postMessage reaches its sw.js; when
+   * sw.js calls skipWaiting the worker activates and takes control of the
+   * page (controllerchange), as in a browser.
+   */
+  const serviceWorkerContainer = ({ active = null, waiting = null } = {}) => {
+    const events = () => {
+      const fns = {};
+      return {
+        addEventListener: (type, fn) => (fns[type] = fns[type] || []).push(fn),
+        fire: (type) => (fns[type] || []).forEach((fn) => fn({})),
+      };
+    };
+    const container = Object.assign(events(), { controller: null, registered: 0, updates: 0, unregistered: 0, sent: [] });
+    const registration = Object.assign(events(), {
+      installing: null, waiting: null, active: null,
+      update: () => {
+        container.updates += 1;
+        return Promise.resolve();
+      },
+      unregister: () => {
+        container.unregistered += 1;
+        return Promise.resolve(true);
+      },
+    });
+    const view = (sworker, state) => {
+      const w = Object.assign(events(), {
+        state,
+        postMessage: (data) => {
+          container.sent.push(data);
+          sworker.message(data);
+        },
+      });
+      sworker.onSkip(() => sworker.activate().then(() => {
+        if (registration.waiting === w) registration.waiting = null;
+        registration.active = w;
+        w.state = 'activated';
+        w.fire('statechange');
+        container.controller = w;
+        container.fire('controllerchange');
+      }));
+      return w;
+    };
+    if (active) container.controller = registration.active = view(active, 'activated');
+    if (waiting) registration.waiting = view(waiting, 'installed');
+    container.register = () => {
+      container.registered += 1;
+      return Promise.resolve(registration);
+    };
+    container.getRegistrations = () => Promise.resolve([registration]);
+    const install = (sworker) => {
+      const w = view(sworker, 'installing');
+      registration.installing = w;
+      registration.fire('updatefound');
+      registration.installing = null;
+      w.state = 'installed';
+      return w;
+    };
+    container.newRelease = (sworker) => {
+      const w = install(sworker);
+      registration.waiting = w;
+      w.fire('statechange');
+      return w;
+    };
+    container.firstInstall = (sworker) => {
+      const w = install(sworker);
+      w.fire('statechange');
+      w.state = 'activated';
+      registration.active = w;
+      w.fire('statechange');
+      container.controller = w;
+      container.fire('controllerchange');
+      return w;
+    };
+    return container;
+  };
+  const banner = () => doc.getElementById('update-banner');
+  const bannerShown = () => !banner().hidden;
+  const toastText = () => doc.getElementById('toast').textContent;
+  // location.reload() is a navigation, which jsdom reports as not implemented: each report is one reload.
+  const reloads = () => pageErrors.filter((e) => /Not implemented: navigation/.test(e)).length;
+  const tick = () => new Promise((resolve) => setTimeout(resolve, 30));
+  const checks = () => net.log.filter((p) => p.startsWith('data/manifest.json?latest=')).length;
+  /** sessionStorage of the page as stored strings: what a reload keeps in the tab. */
+  const tabSnapshot = () => Object.fromEntries([...Array(window.sessionStorage.length).keys()].map((i) => {
+    const key = window.sessionStorage.key(i);
+    return [key, window.sessionStorage.getItem(key)];
+  }));
+  /** Move the page's clock past the gap between two checks, then show the page again. */
+  const showAgainLater = () => {
+    const at = window.Date.now() + 2 * 60 * 1000;
+    window.Date.now = () => at;
+    doc.dispatchEvent(new window.Event('visibilitychange'));
+  };
+  const serverManifest = (version) => Buffer.from(JSON.stringify({ ...manifest, version }));
+  const label = (version) => version.replace(/-([0-9a-f]+)$/, ' · $1');
+  /**
+   * The files of a previous release OLD that a page needs to start: boot.js,
+   * data/recipes.js and a manifest naming them; the page chunks are unchanged.
+   */
+  const OLD = '2026-01-01-000000';
+  const oldRelease = () => {
+    const bootFile = fs.readFileSync(path.join(site, 'boot.js'), 'utf8');
+    const bootOld = bootFile.replace(`var APP_VERSION = '${manifest.version}';`, `var APP_VERSION = '${OLD}';`);
+    const recipesOld = Buffer.from(fs.readFileSync(path.join(site, 'data/recipes.js'), 'utf8').split(manifest.version).join(OLD));
+    if (bootOld === bootFile) throw new Error('boot.js does not carry the version ' + manifest.version);
+    const old = { ...manifest, version: OLD, files: { ...manifest.files, 'data/recipes.js': { bytes: recipesOld.length, sha256: sha256(recipesOld) } } };
+    return { 'boot.js': Buffer.from(bootOld), 'data/recipes.js': recipesOld, 'data/manifest.json': Buffer.from(JSON.stringify(old)) };
+  };
+
+  // sw.js: a worker that installs while an older one runs waits; «?latest=» goes past the cache.
+  resetNet();
+  const release = await startWorker({ waits: true });
+  expect(release.installed && release.skipped === 0 && release.caches.stores.has(release.CACHE),
+    `a worker installed while an older one runs verifies its files and waits: sw.js does not skip waiting on its own (${release.skipped} calls)`);
+  net.replace['data/manifest.json'] = serverManifest('2099-01-01-abcdef');
+  const manifestVia = async (query) => JSON.parse(Buffer.from(await (await sworker.handle(BASE + 'data/manifest.json' + query)).arrayBuffer())).version;
+  const cachedVersion = await manifestVia('?v=' + manifest.version);
+  const latestVersion = await manifestVia('?latest=1');
+  expect(cachedVersion === manifest.version && latestVersion === '2099-01-01-abcdef',
+    `the worker answers the manifest of its own release, but «?latest=» reaches the server (${cachedVersion}, ${latestVersion})`);
+
+  // First visit: the worker installs and takes control; nothing is offered, nothing reloads.
+  resetNet();
+  let container = serviceWorkerContainer();
+  await boot(savedWeek, null, { serviceWorker: container });
+  await until(() => container.registered === 1 && checks() === 1, 'the registration and the first check');
+  container.firstInstall(await startWorker());
+  await tick();
+  expect(!bannerShown() && reloads() === 0 && !!container.controller,
+    `the first install takes control of the page without a banner or a reload; the start-up check (${checks()}) found the same version`);
+
+  // A page of the previous release while the new worker installs: banner, «Обновить», one reload, plans kept.
+  resetNet();
+  Object.assign(net.replace, oldRelease());
+  container = serviceWorkerContainer({ active: sworker });
+  await boot(savedWeek, null, { serviceWorker: container });
+  await until(() => checks() === 1, 'the start-up check');
+  await tick();
+  expect(window.CookbookBoot.status === 'ready' && window.CookbookBoot.version === OLD && !bannerShown(),
+    'a page of the previous release starts without a banner while the server has the same release');
+  net.replace = {};
+  const fresh = container.newRelease(release);
+  await tick();
+  expect(bannerShown() && banner().textContent.includes('Доступна новая версия сайта') &&
+    [...banner().querySelectorAll('button')].map((b) => b.textContent).join(' / ') === 'Позже / Обновить' && reloads() === 0,
+    'a new worker installed and waiting while the page runs shows «Доступна новая версия сайта» with «Позже» / «Обновить»; nothing reloads on its own');
+  const plansBefore = snapshot();
+  cacheKeyCalls = 0;
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => reloads() === 1, 'the reload');
+  container.fire('controllerchange');
+  await tick();
+  expect(JSON.stringify(container.sent) === '[{"type":"SKIP_WAITING"}]' && release.skipped === 1 && container.controller === fresh &&
+    reloads() === 1 && !doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0 && !bannerShown(),
+    `«Обновить» sends SKIP_WAITING, sw.js skips waiting, the page reloads once the worker takes control — once, though the controller changed again (${reloads()} reloads), no question, no caches dropped`);
+  expect(JSON.stringify(snapshot()) === JSON.stringify(plansBefore), 'the update leaves localStorage, plans and ticks, as it was');
+  const tab = tabSnapshot();
+  await boot(null, plansBefore, { serviceWorker: serviceWorkerContainer({ active: release }), session: tab });
+  await tick();
+  expect(window.CookbookBoot.status === 'ready' && !!byName('Сохранённая') && toastText() === `Сайт обновлён до версии ${label(manifest.version)}`,
+    `after the reload the plans are there and a toast says «${toastText()}»`);
+
+  // The manifest names another version and no worker waits: banner, «Позже», then the full refresh.
+  resetNet();
+  container = serviceWorkerContainer({ active: sworker });
+  await boot(savedWeek, null, { serviceWorker: container });
+  await until(() => checks() === 1, 'the start-up check');
+  net.replace['data/manifest.json'] = serverManifest('2099-01-01-abcdef');
+  showAgainLater();
+  await until(bannerShown, 'the banner');
+  expect(container.updates === 1 && checks() === 2,
+    'shown again a while after the last check, the page asks the browser for a new sw.js and the server for its manifest; a new version there shows the banner');
+  click(banner().querySelector('[data-act="update-later"]'));
+  expect(!bannerShown(), '«Позже» hides the banner');
+  showAgainLater();
+  await until(() => checks() === 3, 'the next check');
+  await tick();
+  expect(!bannerShown(), 'the same version found again stays hidden');
+  net.replace['data/manifest.json'] = serverManifest('2099-02-02-abcdef');
+  showAgainLater();
+  await until(bannerShown, 'the banner of the next version');
+  expect(bannerShown(), 'another version found later shows the banner again');
+  const plansKept = snapshot();
+  cacheKeyCalls = 0;
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => reloads() === 1, 'the reload');
+  await tick();
+  expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 1 && container.unregistered === 1 && container.sent.length === 0 && reloads() === 1 &&
+    JSON.stringify(snapshot()) === JSON.stringify(plansKept),
+    '«Обновить» without a waiting worker falls back to the full refresh without asking again: caches and the worker dropped, one reload, plans kept');
+  const triedTab = tabSnapshot();
+  resetNet();
+  await boot(null, plansKept, { serviceWorker: serviceWorkerContainer({ active: sworker }), session: triedTab });
+  await tick();
+  const notArrived = toastText();
+  net.replace['data/manifest.json'] = serverManifest('2099-02-02-abcdef');
+  showAgainLater();
+  await until(() => checks() === 2, 'the check after the reload');
+  await tick();
+  expect(notArrived === 'Новая версия ещё не загрузилась — попробуйте обновить позже' && !bannerShown(),
+    `a reload that did not bring the offered version says «${notArrived}» and does not offer the same version again at once`);
+  net.replace = {};
+
+  // Offline: no check and no banner, even with a worker waiting; back online the banner appears.
+  resetNet();
+  container = serviceWorkerContainer({ active: sworker, waiting: await startWorker({ waits: true }) });
+  await boot(savedWeek, null, { serviceWorker: container, offline: true });
+  await until(() => container.registered === 1, 'the registration');
+  await tick();
+  expect(!bannerShown() && checks() === 0, 'offline the page checks nothing and shows no banner, even with a worker waiting');
+  delete window.navigator.onLine;
+  window.dispatchEvent(new window.Event('online'));
+  await tick();
+  expect(bannerShown(), 'back online, the worker that waited since before the page opened is offered');
+  Object.defineProperty(window.navigator, 'onLine', { configurable: true, get: () => false });
+  window.dispatchEvent(new window.Event('offline'));
+  expect(!bannerShown(), 'going offline hides the banner');
+
+  // The failure notice keeps its own button; offline it only says that the update needs the internet.
+  resetNet();
+  net.cut['data/recipes.js'] = { keep: 100, times: Infinity };
+  await boot(savedWeek, null, { offline: true });
+  cacheKeyCalls = 0;
+  click(main.querySelector('.load-error [data-act="refresh-site"]'));
+  expect(!doc.querySelector('.dialog-scrim') && cacheKeyCalls === 0 && toastText().includes('нужен интернет'),
+    `offline the button of the failure notice only says that updating needs the internet (${toastText()})`);
+  resetNet();
+}
 
 console.log(failures ? `${failures} FAILED` : 'all UI checks passed');
 process.exit(failures ? 1 : 0);

@@ -44,6 +44,7 @@ MEALS = {
     'Запасной завтрак': 'breakfast',
     'Запасной гарнир': 'dinner',
     'Запас': 'extra',
+    'Десерт': 'extra',
 }
 
 # Dish types, in the order of the chips on «Все рецепты» and in the picker:
@@ -60,6 +61,7 @@ DISH_TYPES = [
     ('sandwich', 'Сэндвичи и роллы'),
     ('baking', 'Выпечка и тесто'),
     ('snack', 'Закуски и соусы'),
+    ('dessert', 'Десерты'),
 ]
 DISH_TYPES_FILE = TOOLS / 'dish_types.json'
 

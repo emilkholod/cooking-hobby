@@ -38,14 +38,23 @@
         <li><a href="#/basics" data-nav="basics">Основы</a></li>
       </ul>
       <footer class="sidebar-foot">
-        <button class="btn" id="refresh-site" type="button">Обновить сайт</button>
-        <p>Заново загрузит рецепты и файлы сайта. Планы и отметки покупок сохранятся.</p>
         <p class="app-version" id="app-version"></p>
         <p class="data-status" id="data-status"></p>
       </footer>
     </nav>
     <div class="scrim" id="scrim" hidden></div>
-    <main id="main" class="content" tabindex="-1"></main>
+    <div class="main-col">
+      <div class="update-banner" id="update-banner" role="status" hidden>
+        <div class="update-box">
+          <p>Доступна новая версия сайта</p>
+          <div class="btn-row">
+            <button class="btn small" type="button" data-act="update-later">Позже</button>
+            <button class="btn small primary" type="button" data-act="update-now">Обновить</button>
+          </div>
+        </div>
+      </div>
+      <main id="main" class="content" tabindex="-1"></main>
+    </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p class="noscript">Для работы сайта нужен JavaScript.</p></noscript>

@@ -6,7 +6,7 @@
  * metadata comes from data/recipes.js (window.COOKBOOK, built by
  * tools/build.py), the HTML of the recipe pages, prep plans and documents
  * from the page chunks (Boot.loadChunk); boot.js also owns the toasts, the
- * dialogs and «Обновить сайт». The planner arithmetic lives in
+ * dialogs and the update banner. The planner arithmetic lives in
  * planner-core.js (window.PlannerCore), the storage format of the plans and
  * its migrations in storage-core.js (window.StorageCore).
  * The plan, planner and shopping list pages work on the open plan — the one
@@ -95,7 +95,10 @@ window.CookbookApp = true;
     memoryStore = result.envelope;
     storeLocked = result.locked;
     if (result.status === 'failed') toast('Не удалось обновить данные планов, сохранена копия');
-    if (result.status === 'newer') toast('Планы сохранены более новой версией сайта — нажмите «Обновить сайт»');
+    if (result.status === 'newer') {
+      toast('Планы сохранены более новой версией сайта — обновите сайт');
+      Boot.suggestUpdate();
+    }
   }
 
   function loadStore() {
@@ -748,7 +751,8 @@ window.CookbookApp = true;
   function importShared(code) {
     var link = Store.readLink(code);
     if (link.schema > Store.SCHEMA_VERSION) {
-      toast('Ссылку сделала более новая версия сайта — нажмите «Обновить сайт»');
+      toast('Ссылку сделала более новая версия сайта — обновите сайт');
+      Boot.suggestUpdate();
       return;
     }
     var incoming = Store.importPlan(Core.decode(DATA, link.body), link.schema, storeContext());

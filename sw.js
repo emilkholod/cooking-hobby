@@ -7,17 +7,20 @@
  * a file of a newer release) is never cached, and the verified cached copy
  * answers in its place when there is one — otherwise the response goes to
  * the page, which checks it against its own manifest (boot.js). So a page
- * is served from one release as a whole: after a release the first open
- * still shows the cached version while the browser installs the new worker,
- * and the next open shows the new one.
+ * is served from one release as a whole.
+ * A worker that installs while an older one controls open pages waits: the
+ * pages keep their release and boot.js offers «Доступна новая версия сайта».
+ * Its «Обновить» sends SKIP_WAITING, the waiting worker takes over and the
+ * page reloads; otherwise the new worker takes over once every page of the
+ * site is closed. The first install, with no older worker, activates at once.
  * All paths are relative to the service worker, so the site works under a
  * GitHub Pages sub-path.
  * CACHE is written by tools/build.py as cookbook-<site version>: any change
  * of the data or the app files changes this file, so the browser installs
  * the new worker and its activate step drops the caches of older versions.
  */
-var CACHE = 'cookbook-2026-12-14-082049';
-var FILES = {"./": {"bytes": 3161, "sha256": "0249727548e33382c5c1f2ef10099a3f860470a64a2ce3209f62a42cb320ae35"}, "app.js": {"bytes": 76001, "sha256": "2b841f1dac466e18c681f75b170e25223353d9fd3263fd07272b3e7eab178a50"}, "boot.js": {"bytes": 13559, "sha256": "e2c673094a83f73120111eb5d6804727efd31a7802da832942491b3f288b71fa"}, "data/manifest.json": {"bytes": 990, "sha256": "fc050bc2773fb6c7527bc2a42aae4013f56529824e7618c7fdb70eae330e39a9"}, "data/pages/basics.json": {"bytes": 166463, "sha256": "20706d76b432d9b5fd103e2db52d416fb00d9e4f7feb69b236f81427798d5e1e"}, "data/pages/reserve.json": {"bytes": 385916, "sha256": "165d1e286f2a36520af34c533cfccb80dcdc4127912fb69da22911feda376a63"}, "data/pages/week-1.json": {"bytes": 264187, "sha256": "681bc414590c2282450ccec0f55c93a45574008881b55de608695f62263368bd"}, "data/pages/week-2.json": {"bytes": 291150, "sha256": "fc999dcf0ba0263342c2b9053427fb0822c2fd22eded58a2cd48720b592f9190"}, "data/pages/week-3.json": {"bytes": 333779, "sha256": "b63039b61900003501b971d1240676dc2fb66a9cb9c7added7b81c6194ade398"}, "data/pages/week-4.json": {"bytes": 402881, "sha256": "5815d3ceb789fb8ebd3ec7c2708a9d2c7f632581a229e01a69f401b7abec2efe"}, "data/recipes.js": {"bytes": 302294, "sha256": "4bab7c0aeb9f92128ebe65aed45cec5ba62d3f9b14c3f5c134ba07f800400f67"}, "icons/apple-touch-icon.png": {"bytes": 960, "sha256": "008b38ad10d325a7c7050658480fc3fb3314c00dfb75d8c7da357131efc0938f"}, "icons/icon-192.png": {"bytes": 1054, "sha256": "faec388444026120c9c4d298ba00cfb60c3b7d0e637d22c78e307f4f6f9b571d"}, "icons/icon-512.png": {"bytes": 3815, "sha256": "363a2fc947a938820a7832f3f6b7045eea9243927d4301a255430ea7676d4807"}, "icons/icon.svg": {"bytes": 565, "sha256": "dd2a5818896d993e37933aebdef46bc3801f8ad2e65964e484001a3354c2ffc6"}, "index.html": {"bytes": 3161, "sha256": "0249727548e33382c5c1f2ef10099a3f860470a64a2ce3209f62a42cb320ae35"}, "manifest.webmanifest": {"bytes": 607, "sha256": "c5821749b95c2251182ddc5a87faf3e480fc15860dac41f8172c06922f13cb99"}, "planner-core.js": {"bytes": 24130, "sha256": "94c3356b1f073ac1a330a321939884d96657c8128ae48447bd16889f464caeda"}, "storage-core.js": {"bytes": 15814, "sha256": "0264507cd61daa2a6a452b1c2352fd1f8715e550ca8ffd5698558201e11461e8"}, "styles.css": {"bytes": 16100, "sha256": "7ce1b257c91223fdf6eda4a4c6299300205ab9b9fa75a540e31a566a250683ca"}};
+var CACHE = 'cookbook-2026-12-14-b7789e';
+var FILES = {"./": {"bytes": 3411, "sha256": "483cf3df3d53307d13f106e3cd5692d5cd7147c9722d7338da9a9db9a949a0ff"}, "app.js": {"bytes": 76021, "sha256": "8ce212d32fe7d969699f71f4cb71771881ef4b85272fcceecd1ef7316a52e19f"}, "boot.js": {"bytes": 22588, "sha256": "8bbba3318f4b8ea4c915151650acff651f001083dc5e37e89cc79956a7014109"}, "data/manifest.json": {"bytes": 990, "sha256": "1ce7e7d77929accdd0025f4cfb42abdad9780eaf6b3a7e7efda20156d3d34f01"}, "data/pages/basics.json": {"bytes": 166463, "sha256": "20706d76b432d9b5fd103e2db52d416fb00d9e4f7feb69b236f81427798d5e1e"}, "data/pages/reserve.json": {"bytes": 418582, "sha256": "d235b8939da48ec90af18045ec7a79986dd345e4714604d973adfe8a0eff0664"}, "data/pages/week-1.json": {"bytes": 264187, "sha256": "681bc414590c2282450ccec0f55c93a45574008881b55de608695f62263368bd"}, "data/pages/week-2.json": {"bytes": 291150, "sha256": "fc999dcf0ba0263342c2b9053427fb0822c2fd22eded58a2cd48720b592f9190"}, "data/pages/week-3.json": {"bytes": 333779, "sha256": "b63039b61900003501b971d1240676dc2fb66a9cb9c7added7b81c6194ade398"}, "data/pages/week-4.json": {"bytes": 402881, "sha256": "5815d3ceb789fb8ebd3ec7c2708a9d2c7f632581a229e01a69f401b7abec2efe"}, "data/recipes.js": {"bytes": 304607, "sha256": "820f83f4fbeddc16bd30c143d4a278dffbf75c79d009fae2b10c50cd56fb8a38"}, "icons/apple-touch-icon.png": {"bytes": 960, "sha256": "008b38ad10d325a7c7050658480fc3fb3314c00dfb75d8c7da357131efc0938f"}, "icons/icon-192.png": {"bytes": 1054, "sha256": "faec388444026120c9c4d298ba00cfb60c3b7d0e637d22c78e307f4f6f9b571d"}, "icons/icon-512.png": {"bytes": 3815, "sha256": "363a2fc947a938820a7832f3f6b7045eea9243927d4301a255430ea7676d4807"}, "icons/icon.svg": {"bytes": 565, "sha256": "dd2a5818896d993e37933aebdef46bc3801f8ad2e65964e484001a3354c2ffc6"}, "index.html": {"bytes": 3411, "sha256": "483cf3df3d53307d13f106e3cd5692d5cd7147c9722d7338da9a9db9a949a0ff"}, "manifest.webmanifest": {"bytes": 607, "sha256": "c5821749b95c2251182ddc5a87faf3e480fc15860dac41f8172c06922f13cb99"}, "planner-core.js": {"bytes": 24130, "sha256": "94c3356b1f073ac1a330a321939884d96657c8128ae48447bd16889f464caeda"}, "storage-core.js": {"bytes": 15814, "sha256": "0264507cd61daa2a6a452b1c2352fd1f8715e550ca8ffd5698558201e11461e8"}, "styles.css": {"bytes": 16567, "sha256": "b4305363e67c412045dec74cf1ad32c7f0b56f6c462c5094952762601be7dfde"}};
 var BASE = new URL('./', self.location.href);
 var INSTALL_PARALLEL = 4;
 
@@ -107,10 +110,13 @@ self.addEventListener('install', function (event) {
       return caches.delete(CACHE).then(function () {
         throw error;
       });
-    }).then(function () {
-      return self.skipWaiting();
     })
   );
+});
+
+// «Обновить» in the banner of boot.js: this worker, installed and verified, takes over the open pages.
+self.addEventListener('message', function (event) {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('activate', function (event) {
@@ -131,6 +137,8 @@ self.addEventListener('fetch', function (event) {
   var request = event.request;
   var path = relPath(request.url);
   if (request.method !== 'GET' || path === null) return;
+  // boot.js asks which release the server has with «?latest=»: answering it from this release would hide a new one.
+  if (new URL(request.url).searchParams.has('latest')) return;
   // Precached files are stored without the query, so «?v=…» and «?r=…» find them.
   var key = FILES[path] ? path : request;
   event.respondWith(
