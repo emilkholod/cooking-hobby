@@ -118,6 +118,11 @@ li { margin: 0.2em 0; }
   transition: transform 0.2s ease;
 }
 body.nav-open .sidebar { transform: none; box-shadow: 0 0 24px rgba(0, 0, 0, 0.25); }
+/* A drag moves the menu with the finger (inline transform, app.js); the transition runs again on release. */
+body.drawer-drag .sidebar { transition: none; box-shadow: 0 0 24px rgba(0, 0, 0, 0.25); }
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
+}
 
 /* Overlays only catch taps and stay transparent: Safari tints its bottom toolbar
    with the colour at the screen edge, and a dimming layer turns it grey. */

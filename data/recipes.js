@@ -1,8 +1,8 @@
 window.COOKBOOK = {
  "app": {
   "date": "2026-12-14",
-  "hash": "716674",
-  "version": "2026-12-14-716674"
+  "hash": "ddd02f",
+  "version": "2026-12-14-ddd02f"
  },
  "dishTypes": [
   {

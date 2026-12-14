@@ -375,8 +375,11 @@ window.CookbookApp = true;
   var wide = window.matchMedia('(min-width: 900px)');
   var toggle = document.getElementById('nav-toggle');
   var scrim = document.getElementById('scrim');
+  var sidebar = document.getElementById('sidebar');
 
   function setDrawer(open) {
+    document.body.classList.remove('drawer-drag');
+    sidebar.style.transform = ''; // a drag leaves its position inline; the class now places the menu
     document.body.classList.toggle('nav-open', open);
     scrim.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
@@ -409,14 +412,120 @@ window.CookbookApp = true;
    * edge-swipe «back» of its own (a Safari tab has), so a swipe right that
    * starts in the left quarter of the screen goes back to the previous page
    * of the app; one that starts further right opens the menu (narrow
-   * screens, where it is a drawer), and a swipe left closes it. A swipe is a
-   * quick, mostly horizontal move; touches on fields, inside something that
-   * scrolls sideways, or while the picker, a dialog or the update screen is
-   * up are left to the page.
+   * screens, where it is a drawer), and a swipe left closes it. Touches on
+   * fields, inside something that scrolls sideways, or while the picker, a
+   * dialog or the update screen is up are left to the page.
+   *
+   * The menu follows the finger: once a touch has moved LOCK_PX and mostly
+   * sideways in the menu's direction, it is a drag — the sidebar moves with
+   * the finger (one transform per animation frame, no transition) and on
+   * release slides on to open or closed: open past MENU_SHARE of its width
+   * or after a fling (FLING_PX_MS), else back. A touch that moves mostly
+   * vertically first is a scroll and stays one. With reduced motion nothing
+   * follows the finger: a quick, mostly horizontal swipe (SWIPE_MIN_PX
+   * within SWIPE_MAX_MS) opens or closes the menu at once, as does a swipe
+   * whose moves never reached the page.
    */
   var SWIPE_MIN_PX = 60;
   var SWIPE_MAX_MS = 600;
-  var swipe = null; // where and when the current one-finger touch started
+  var LOCK_PX = 10;
+  var FLING_PX_MS = 0.5; // 500 px/s in the gesture's direction finishes it whatever the distance
+  var FLING_MIN_PX = 24; // …once the finger has moved this far, so a tap never counts
+  var MENU_SHARE = 0.35;
+  var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  /*
+   * The current one-finger touch: where and when it started, the gesture it
+   * can become (`mode`: 'menu' opens, 'close' closes, 'back' goes back),
+   * whether it is a drag yet (`locked`), or a scroll (`dropped`), the latest
+   * sideways move `dx`, recent positions for the release speed and the
+   * pending animation frame.
+   */
+  var swipe = null;
+
+  /** True when a touch in `mode` can be dragged: the drags exist only with motion. */
+  function draggable(mode) {
+    return (mode === 'menu' || mode === 'close') && !reduceMotion.matches;
+  }
+
+  /** Width of the drawer, also when the page has not laid it out (a test page). */
+  function drawerWidth() {
+    return sidebar.getBoundingClientRect().width || Math.min(window.innerWidth * 0.8, 300);
+  }
+
+  /** Put the dragged panel where the finger is now. */
+  function paintDrag(s) {
+    var w = drawerWidth();
+    var pos = Math.max(0, Math.min(w, (s.mode === 'close' ? w : 0) + s.dx));
+    sidebar.style.transform = 'translateX(' + (pos - w) + 'px)';
+  }
+
+  /** Speed (px/ms, positive to the right) of the last 100 ms before the finger left at `x`, `t`. */
+  function releaseSpeed(s, x, t) {
+    var base = s.samples[s.samples.length - 1];
+    for (var i = s.samples.length - 1; i >= 0 && t - s.samples[i].t <= 100; i--) base = s.samples[i];
+    return (x - base.x) / Math.max(t - base.t, 16);
+  }
+
+  /*
+   * Moves of a touch that may become a drag. The listener is not passive
+   * because a horizontal drag has to stop the page from scrolling vertically
+   * under the moving panel, and only a cancelable touchmove can; it is
+   * attached at touchstart for such a touch only (not with reduced motion)
+   * and removed as soon as the touch turns out to be a scroll or ends, and
+   * it cancels nothing before the drag is recognised — vertical scrolling
+   * stays the browser's.
+   */
+  function onDragMove(e) {
+    var s = swipe;
+    if (!s || e.touches.length !== 1) return;
+    var x = e.touches[0].clientX;
+    var dx = x - s.x;
+    var dy = e.touches[0].clientY - s.y;
+    if (!s.locked) {
+      if (Math.abs(dx) < LOCK_PX && Math.abs(dy) < LOCK_PX) return;
+      if (Math.abs(dx) <= 2 * Math.abs(dy) || (dx > 0) === (s.mode === 'close')) {
+        s.dropped = true;
+        stopDragMoves();
+        return;
+      }
+      s.locked = true;
+      document.body.classList.add('drawer-drag');
+    }
+    if (e.cancelable) e.preventDefault();
+    s.dx = dx;
+    s.samples.push({ x: x, t: e.timeStamp });
+    if (s.samples.length > 12) s.samples.shift();
+    if (!s.frame) {
+      s.frame = window.requestAnimationFrame(function () {
+        s.frame = 0;
+        if (swipe === s) paintDrag(s);
+      });
+    }
+  }
+
+  function stopDragMoves() {
+    document.removeEventListener('touchmove', onDragMove, { passive: false });
+  }
+
+  /** Release of a drag: the panel slides on to the end the finger was heading for, or back. */
+  function finishDrag(s, dx, speed) {
+    if (s.frame) window.cancelAnimationFrame(s.frame);
+    var sign = s.mode === 'close' ? -1 : 1; // the gesture's direction
+    var done = Math.abs(speed) >= FLING_PX_MS ? sign * speed > 0 && sign * dx >= FLING_MIN_PX : sign * dx >= MENU_SHARE * drawerWidth();
+    setDrawer(s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
+  }
+
+  /** The quick swipe of a touch that did not drag: reduced motion, or no moves reached the page. */
+  function quickSwipe(s, dx, dy, ms) {
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= 2 * Math.abs(dy) || ms > SWIPE_MAX_MS) return;
+    if (s.mode === 'close') {
+      if (dx < 0) setDrawer(false);
+    } else if (s.mode === 'back') {
+      if (dx > 0 && navDepth > 0) history.back();
+    } else if (dx > 0) {
+      setDrawer(true);
+    }
+  }
 
   /** True when `el` or an ancestor can scroll sideways: a wide table, a row of chips. */
   function scrollsSideways(el) {
@@ -429,34 +538,41 @@ window.CookbookApp = true;
     return false;
   }
 
-  document.addEventListener('touchstart', function (e) {
+  /** Forget the current touch; a drag still under way returns to where it started. */
+  function abandonSwipe() {
+    var s = swipe;
     swipe = null;
+    stopDragMoves();
+    if (s && s.locked) {
+      if (s.frame) window.cancelAnimationFrame(s.frame);
+      setDrawer(s.mode === 'close');
+    }
+  }
+
+  document.addEventListener('touchstart', function (e) {
+    abandonSwipe();
     if (e.touches.length !== 1 || document.querySelector('.picker, .dialog-scrim, .update-mode')) return;
     var target = e.target;
     if (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (scrollsSideways(target)) return;
-    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now() };
+    var x = e.touches[0].clientX;
+    var mode = document.body.classList.contains('nav-open') ? 'close' : x < window.innerWidth / 4 ? 'back' : wide.matches ? null : 'menu';
+    if (!mode) return;
+    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0 };
+    if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });
   }, { passive: true });
 
   document.addEventListener('touchend', function (e) {
-    var start = swipe;
+    var s = swipe;
     swipe = null;
-    if (!start || !e.changedTouches.length) return;
-    var dx = e.changedTouches[0].clientX - start.x;
-    var dy = e.changedTouches[0].clientY - start.y;
-    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= 2 * Math.abs(dy) || Date.now() - start.at > SWIPE_MAX_MS) return;
-    if (document.body.classList.contains('nav-open')) {
-      if (dx < 0) setDrawer(false);
-    } else if (dx > 0 && start.x < window.innerWidth / 4) {
-      if (navDepth > 0) history.back();
-    } else if (dx > 0 && !wide.matches) {
-      setDrawer(true);
-    }
+    stopDragMoves();
+    if (!s || s.dropped || !e.changedTouches.length) return;
+    var x = e.changedTouches[0].clientX;
+    if (s.locked) finishDrag(s, x - s.x, releaseSpeed(s, x, e.timeStamp));
+    else quickSwipe(s, x - s.x, e.changedTouches[0].clientY - s.y, e.timeStamp - s.at);
   }, { passive: true });
 
-  document.addEventListener('touchcancel', function () {
-    swipe = null;
-  }, { passive: true });
+  document.addEventListener('touchcancel', abandonSwipe, { passive: true });
 
   // ------------------------------------------------------------ router
 

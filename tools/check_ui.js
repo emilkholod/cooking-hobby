@@ -9,7 +9,9 @@
  * replaced slot, a remake, a new plan), opens the shopping list of one
  * recipe (portions, a remake, nothing stored), swipes (back from the left
  * quarter, the menu from further right, closing it, vertical moves, a
- * scrollable table, a field, a dialog), the «×» of every search field,
+ * scrollable table, a field, a dialog), the menu dragged with the finger
+ * (released short of or past 35 %, flings, a scroll, reduced motion), the
+ * «×» of every search field,
  * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
  * the sidebar footer (version and data self-check), and starts new pages from the storage of older site
@@ -303,7 +305,8 @@ async function settle() {
  * crypto.subtle away, as on a page that is not a secure context.
  * `options.serviceWorker` becomes navigator.serviceWorker (see
  * serviceWorkerContainer), `options.session` is written to sessionStorage as
- * stored strings (the tab a reload keeps), `options.offline` starts the page
+ * stored strings (the tab a reload keeps), `options.reducedMotion` makes the
+ * page prefer reduced motion, `options.offline` starts the page
  * with navigator.onLine false, `options.clock` gives the page the timers of
  * fakeClock. Resolves once start-up has settled, ready or failed — or at
  * once with `options.noWait`, for a start that waits on the clock.
@@ -349,7 +352,8 @@ async function boot(seed, raw, options = {}) {
         const port2 = { postMessage: (data) => Promise.resolve().then(() => port1.onmessage && port1.onmessage({ data })) };
         return { port1, port2 };
       };
-      w.matchMedia = () => ({ matches: false, addListener() {}, addEventListener() {} });
+      // A narrow screen; `options.reducedMotion` turns prefers-reduced-motion on.
+      w.matchMedia = (query) => ({ matches: !!options.reducedMotion && query.includes('reduced-motion'), addListener() {}, addEventListener() {} });
       w.scrollTo = () => {};
       w.Element.prototype.scrollIntoView = function () {};
       w.confirm = (text) => {
@@ -1196,6 +1200,89 @@ click(main.querySelector('[data-act="add-to-plan"]'));
 swipeOn(doc.querySelector('.dialog-scrim'), [quarter + 10, 300], [quarter + 200, 300]);
 expect(!menuOpen() && !!doc.querySelector('.dialog-scrim'), 'swipes are off while a dialog is open');
 click(doc.querySelector('.dialog-scrim [data-act="cancel"]'));
+
+// ------------------------------------------------------------ the menu follows the finger
+/** One touch event of a one-finger gesture at [x, y] on `target`, stamped `t` ms; returns the event. */
+function touch(type, target, [x, y], t) {
+  const e = new window.Event(type, { bubbles: true, cancelable: type !== 'touchstart' });
+  const point = { clientX: x, clientY: y, target };
+  Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [point] });
+  Object.defineProperty(e, 'changedTouches', { value: [point] });
+  Object.defineProperty(e, 'timeStamp', { value: t });
+  target.dispatchEvent(e);
+  return e;
+}
+const frame = () => new Promise((resolve) => window.requestAnimationFrame(() => resolve()));
+/**
+ * A drag on `target`: touchstart at the first point, a touchmove at each
+ * next one `ms` apart, then — after `hold()` has looked at the page between
+ * the last move and the release — touchend where the finger stopped, `ms`
+ * later. Resolves to whether any move was cancelled.
+ */
+async function drag(target, points, ms, hold = () => {}) {
+  let t = 1000;
+  touch('touchstart', target, points[0], t);
+  let prevented = false;
+  for (const p of points.slice(1)) {
+    t += ms;
+    prevented = touch('touchmove', target, p, t).defaultPrevented || prevented;
+  }
+  await frame();
+  hold();
+  touch('touchend', target, points[points.length - 1], t + ms);
+  return prevented;
+}
+const sidebarEl = doc.getElementById('sidebar');
+const DRAWER_W = 300; // min(80vw, 300px) of the 1024 px test window
+const dragX = (x0, ...dxs) => [[x0, 300], ...dxs.map((dx) => [x0 + dx, 302])];
+const x0 = quarter + 20;
+go('#/recipes');
+await frame(); // jsdom's own hashchange of go() routes again (and closes the menu) on a later task
+let midDrag = '';
+let preventedMove = await drag(main, dragX(x0, 40, 80), 100, () => {
+  midDrag = `${sidebarEl.style.transform} ${doc.body.classList.contains('drawer-drag')}`;
+});
+expect(midDrag === `translateX(${80 - DRAWER_W}px) true` && preventedMove,
+  `the menu follows a slow drag right from x ≥ 25 % without a transition, and the page does not scroll under it (${midDrag})`);
+expect(!menuOpen() && sidebarEl.style.transform === '' && !doc.body.classList.contains('drawer-drag'),
+  `released at 80 px (under 35 % of ${DRAWER_W}) without speed, the menu slides back closed`);
+await drag(main, dragX(x0, 60, 120, 150), 100);
+expect(menuOpen() && sidebarEl.style.transform === '' && !doc.body.classList.contains('drawer-drag'), 'released past 35 % of its width, the menu slides on open');
+midDrag = '';
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -30, -60), 100, () => {
+  midDrag = sidebarEl.style.transform;
+});
+expect(menuOpen() && midDrag === 'translateX(-60px)', `the open menu follows a drag left (${midDrag}) and springs back open under 35 %`);
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -50, -100, -150), 100);
+expect(!menuOpen(), 'dragged left past 35 % of its width, the menu closes');
+await drag(main, dragX(x0, 15, 35, 50), 16);
+expect(menuOpen(), 'a quick flick of 50 px opens the menu by its speed, short of 35 % and of a 60 px swipe');
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -15, -35, -50), 16);
+expect(!menuOpen(), 'a quick flick left closes it the same way');
+await drag(main, dragX(x0, 90, 180, 180, 180, 180, 180, 180, 150, 120, 110), 20);
+expect(!menuOpen(), 'dragged to 180 px, held, then flung back left and released at 110 px (still past 35 %), the menu stays closed');
+preventedMove = await drag(main, [[x0, 300], [x0 + 2, 315], [x0 + 150, 320]], 50, () => {
+  midDrag = sidebarEl.style.transform;
+});
+expect(!menuOpen() && !preventedMove && midDrag === '', 'a touch that first moves down is a scroll: nothing follows it and no move is cancelled');
+await drag(main, dragX(quarter - 10, 40, 80), 100, () => {
+  midDrag = sidebarEl.style.transform;
+});
+expect(!menuOpen() && midDrag === '', 'a drag from the left quarter does not move the menu');
+
+await boot({}, null, { reducedMotion: true });
+go('#/recipes');
+await frame();
+preventedMove = await drag(main, dragX(x0, 40, 80, 120), 50, () => {
+  midDrag = `${sidebarEl.style.transform}${doc.body.classList.contains('drawer-drag')}`;
+});
+expect(menuOpen() && !preventedMove && midDrag === 'false',
+  'reduced motion: the menu does not follow the finger, no move is cancelled, a quick 120 px swipe opens it at once');
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -40, -80, -120), 400);
+expect(menuOpen(), 'reduced motion: a slow swipe left of 120 px (1.6 s) is not a swipe, the menu stays open');
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -40, -80), 50);
+expect(!menuOpen() && /@media \(prefers-reduced-motion: reduce\) \{\s*\.sidebar \{ transition: none; \}/.test(css),
+  'reduced motion: a quick 80 px swipe left closes the menu at once, with no slide in styles.css');
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');
