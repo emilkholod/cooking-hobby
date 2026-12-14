@@ -1070,7 +1070,7 @@ expect(dataFiles.length >= 5 && dataFiles.length <= 9 && dataFiles.every((rel) =
   `the data is a handful of files, none over 420 KB: ${sizes}`);
 expect(dataFiles.every((rel) => JSON.stringify(manifest.files[rel]) === JSON.stringify(diskEntry(rel))),
   'the manifest lists the byte length and SHA-256 of every data file as it is on disk');
-const swFiles = JSON.parse(/^var FILES = (.*);$/m.exec(sw)[1]);
+const swFiles = JSON.parse(/^var FILES = (\{[\s\S]*?\});$/m.exec(sw)[1]);
 expect(Object.keys(swFiles).length >= 15 && ['./', 'boot.js', 'app.js', 'data/manifest.json'].concat(dataFiles).every((rel) => swFiles[rel]) &&
   Object.keys(swFiles).every((rel) => JSON.stringify(swFiles[rel]) === JSON.stringify(diskEntry(rel))),
   `sw.js precaches ${Object.keys(swFiles).length} files, the data among them, each with its length and SHA-256 as on disk`);
@@ -1391,7 +1391,7 @@ resetNet();
     put('data/manifest.json', Buffer.from(JSON.stringify({ ...manifest, version, files: { ...manifest.files, 'data/recipes.js': listed['data/recipes.js'] } })));
     const FILES = { ...swFiles, ...listed };
     const source = sw.replace(/^var CACHE = .*;$/m, () => `var CACHE = 'cookbook-${version}';`)
-      .replace(/^var FILES = .*;$/m, () => `var FILES = ${JSON.stringify(FILES)};`);
+      .replace(/^var FILES = \{[\s\S]*?\};$/m, () => `var FILES = ${JSON.stringify(FILES)};`);
     return { files, source, FILES };
   };
   /** The files of a previous release OLD that a page needs to start. */

@@ -83,7 +83,7 @@ APP_FILES = ['index.html', 'styles.css', 'boot.js', 'app.js', 'planner-core.js',
 ICON_FILES = ['icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png']
 SW_FILE = SITE / 'sw.js'
 SW_CACHE_LINE = re.compile(r"^var CACHE = '[^']*';$", re.MULTILINE)
-SW_FILES_LINE = re.compile(r'^var FILES = .*;$', re.MULTILINE)
+SW_FILES_LINE = re.compile(r'^var FILES = \{.*?\};$', re.MULTILINE | re.DOTALL)  # one entry per line
 BOOT_FILE = SITE / 'boot.js'
 BOOT_VERSION_LINE = re.compile(r"^  var APP_VERSION = '[^']*';$", re.MULTILINE)
 
@@ -979,7 +979,8 @@ def write_data(data: dict[str, Any], version: str) -> None:
     """
     chunks = split_pages(data)
     PAGES_DIR.mkdir(parents=True, exist_ok=True)
-    write_if_changed(OUT, 'window.COOKBOOK=' + compact(data) + ';\n')
+    # Indented so that a rebuild shows up in git as a readable diff; GitHub Pages compresses it anyway.
+    write_if_changed(OUT, 'window.COOKBOOK = ' + json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + ';\n')
     for name, chunk in chunks.items():
         write_if_changed(PAGES_DIR / f'{name}.json', compact(chunk))
     for stale in PAGES_DIR.glob('*.json'):
@@ -992,7 +993,8 @@ def write_data(data: dict[str, Any], version: str) -> None:
     precached = {'./': file_entry('index.html')}
     precached.update({rel: file_entry(rel) for rel in APP_FILES + ICON_FILES + ['data/manifest.json'] + data_rels})
     replace_line(SW_FILE, SW_CACHE_LINE, f"var CACHE = 'cookbook-{version}';")
-    replace_line(SW_FILE, SW_FILES_LINE, 'var FILES = ' + json.dumps(precached, sort_keys=True) + ';')
+    entries = ',\n'.join(f'  {json.dumps(rel)}: {json.dumps(precached[rel], sort_keys=True)}' for rel in sorted(precached))
+    replace_line(SW_FILE, SW_FILES_LINE, 'var FILES = {\n' + entries + '\n};')
 
 
 def public_item(item: dict[str, Any]) -> dict[str, Any]:
