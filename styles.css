@@ -451,10 +451,10 @@ body.picker-open { overflow: hidden; }
 .items .item-uses { display: block; color: var(--muted); font-size: 0.88rem; }
 .items .item-flag { display: block; color: var(--warn); font-size: 0.88rem; }
 .items li.done .item-text { opacity: 0.45; text-decoration: line-through; }
-/* the list of one recipe: no ticks, the portions stepper above it */
+/* a list without ticks (one recipe) and its portions stepper */
 .items.plain li { padding: 10px 2px; }
-.recipe-shop .field { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 0; color: var(--muted); }
-.recipe-shop .stepper button[disabled] { opacity: 0.4; cursor: default; }
+.field.shop-portions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 12px 0 0; color: var(--muted); }
+.shop-portions .stepper button[disabled] { opacity: 0.4; cursor: default; }
 .only-print { display: none; }
 .reminders li { margin: 4px 0; }
 

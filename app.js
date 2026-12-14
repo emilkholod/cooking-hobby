@@ -1480,20 +1480,37 @@ window.CookbookApp = true;
       bindSwitcher();
       return;
     }
+    renderShopList(plan, { ticks: true });
+  }
+
+  /**
+   * Render the shopping list of `plan` into the page: the one aggregation
+   * (Core.shopping) and the one renderer behind both lists of the site — the
+   * open plan (renderShop) and the one-dish set of a recipe
+   * (renderRecipeShop), so the same dish at the same portions reads the
+   * same on both. `opts.ticks`: the lines carry the ticks stored in the open
+   * plan, with the plan switcher, «Сбросить отметки» and «Изменить план»;
+   * without it the list has no ticks and stores nothing. `opts.heading`
+   * stands in the title instead of the plan name, `opts.intro` and
+   * `opts.controls` are HTML under the title and above the buttons.
+   */
+  function renderShopList(plan, opts) {
     var result = Core.shopping(DATA, plan);
-    var checks = plan.checks || {};
-    var html = [switcherHtml(plan), '<div class="shop">'];
-    html.push('<h1>Список покупок — ' + esc(plan.name) + '</h1>');
+    var checks = opts.ticks ? plan.checks || {} : null;
+    var html = [opts.ticks ? switcherHtml(plan) : '', '<div class="shop">'];
+    html.push('<h1>Список покупок — ' + esc(opts.heading || plan.name) + '</h1>');
     html.push('<p class="muted">' + (Core.isSet(plan) ? 'Набор блюд · готовим ' : 'Неделя ') + esc(planDates(plan)) + '</p>');
-    html.push('<div class="no-print"><div class="btn-row">' +
+    html.push(opts.intro || '');
+    html.push('<div class="no-print">' + (opts.controls || '') + '<div class="btn-row">' +
       '<button class="btn primary" type="button" data-act="share">Поделиться списком</button>' +
       '<button class="btn" type="button" data-act="print">Печать</button>' +
-      '<button class="btn" type="button" data-act="reset">Сбросить отметки</button>' +
-      '<a class="btn" href="#/planner">Изменить план</a></div>' +
-      '<p class="small muted">«Поделиться» отправляет то, что ещё не отмечено, — по строке на продукт. ' +
+      (checks ? '<button class="btn" type="button" data-act="reset">Сбросить отметки</button>' +
+        '<a class="btn" href="#/planner">Изменить план</a>' : '') + '</div>' +
+      '<p class="small muted">«Поделиться» отправляет ' + (checks ? 'то, что ещё не отмечено, —' : 'весь список —') + ' по строке на продукт. ' +
       'В «Напоминаниях» вставьте текст в новый список: каждая строка станет отдельным напоминанием. ' +
       'В «Заметках» выделите строки и нажмите кнопку списка с галочками.</p></div>');
 
+    html.push('<div class="shop-lists">');
     result.shops.forEach(function (shop) {
       html.push('<h2>' + esc(shop.label) + '</h2>');
       if (!shop.sections.length) html.push('<p class="muted">Ничего не нужно.</p>');
@@ -1513,22 +1530,23 @@ window.CookbookApp = true;
       });
       html.push('</ul></div>');
     }
-    html.push('</div>');
+    html.push('</div></div>');
     main.innerHTML = html.join('');
-    bindSwitcher();
 
     main.querySelector('[data-act="print"]').addEventListener('click', function () {
       window.print();
     });
+    main.querySelector('[data-act="share"]').addEventListener('click', function () {
+      var text = shareText(plan, result, checks ? activePlan().checks || {} : {});
+      share({ title: 'Список покупок — ' + plan.name, text: text }, text, 'Список скопирован');
+    });
+    if (!checks) return;
+    bindSwitcher();
     main.querySelector('[data-act="reset"]').addEventListener('click', function () {
       var p = activePlan();
       p.checks = {};
       savePlan(p);
       renderShop();
-    });
-    main.querySelector('[data-act="share"]').addEventListener('click', function () {
-      var text = shareText(plan, result, activePlan().checks || {});
-      share({ title: 'Список покупок — ' + plan.name, text: text }, text, 'Список скопирован');
     });
     Array.prototype.forEach.call(main.querySelectorAll('.items input[type="checkbox"]'), function (box) {
       box.addEventListener('change', function () {
@@ -1544,13 +1562,18 @@ window.CookbookApp = true;
     });
   }
 
+  /**
+   * The lines of one section: product, amount, the dishes it is for and its
+   * flag (freeze, buy late). With `checks` each line has its tick and the
+   * ticked ones go last; with null the lines have no ticks.
+   */
   function itemsList(plan, lines, checks) {
-    var sorted = lines.slice().sort(function (a, b) {
+    var sorted = !checks ? lines : lines.slice().sort(function (a, b) {
       return (checks[a.key] ? 1 : 0) - (checks[b.key] ? 1 : 0);
     });
-    var html = ['<ul class="items">'];
+    var html = ['<ul class="items' + (checks ? '' : ' plain') + '">'];
     sorted.forEach(function (line) {
-      var done = !!checks[line.key];
+      var done = !!checks && !!checks[line.key];
       var uses = [];
       line.uses.forEach(function (u) {
         var label = Core.useLabel(plan, u);
@@ -1566,12 +1589,11 @@ window.CookbookApp = true;
         flag = 'хранится ~' + line.item.fridge + ' дн. — ' +
           (Core.isSet(plan) ? 'купить в день готовки, ' + Core.dayLabel(plan, 0) : 'лучше купить ближе к дню');
       }
-      html.push('<li' + (done ? ' class="done"' : '') + '><label>' +
-        '<input type="checkbox" value="' + esc(line.key) + '"' + (done ? ' checked' : '') + '>' +
-        '<span class="item-text"><span class="item-name">' + esc(line.c) + '</span> — ' + esc(Core.lineAmount(line)) +
+      var text = '<span class="item-text"><span class="item-name">' + esc(line.c) + '</span> — ' + esc(Core.lineAmount(line)) +
         '<span class="item-uses">' + esc(uses.join('; ')) + '</span>' +
-        (flag ? '<span class="item-flag">' + esc(flag) + '</span>' : '') +
-        '</span></label></li>');
+        (flag ? '<span class="item-flag">' + esc(flag) + '</span>' : '') + '</span>';
+      html.push(!checks ? '<li>' + text + '</li>' : '<li' + (done ? ' class="done"' : '') + '><label>' +
+        '<input type="checkbox" value="' + esc(line.key) + '"' + (done ? ' checked' : '') + '>' + text + '</label></li>');
     });
     html.push('</ul>');
     return html.join('');
@@ -1693,55 +1715,28 @@ window.CookbookApp = true;
   var recipeShopPortions = {};
 
   /**
-   * «Список покупок» of one recipe (#/r/<id>/shop): the list of a one-dish
-   * set that lives on this page only — nothing is added to the plans and
-   * nothing is ticked. Portions start at a set dish's 2. A lunch remake
-   * lists its own products only: its base is yesterday's dinner, which the
-   * set's warning names.
+   * «Список покупок» of one recipe (#/r/<id>/shop): the list a set holding
+   * only this dish would have, rendered by the plan's own renderShopList
+   * without ticks; the set lives on this page only — nothing is added to the
+   * plans. Portions start at a set dish's 2, the cooking day is a new set's.
+   * A lunch remake lists its own products only: its base is yesterday's
+   * dinner, which the set's warning names.
    */
   function renderRecipeShop(r) {
     var portions = recipeShopPortions[r.id] || Core.SET_PORTIONS;
     var plan = Core.emptySet(new Date());
     plan.name = r.title + ', ' + portions + ' порц.';
     plan.dishes.push(portions === Core.SET_PORTIONS ? { r: r.id } : { r: r.id, p: portions });
-    var result = Core.shopping(DATA, plan);
-    var shop = result.shops[0];
-    shop.label = 'Купить';
-    var warn = result.resolved[0].warn;
-    var html = ['<div class="shop recipe-shop">'];
-    html.push('<h1>Список покупок — ' + esc(r.title) + '</h1>');
-    html.push('<p class="muted no-print">Только для этого рецепта, в планы ничего не добавляется.</p>');
-    html.push('<p class="only-print">На ' + portions + ' порц.</p>');
-    html.push('<div class="no-print"><div class="field">Порции<span class="stepper">' +
-      '<button type="button" id="rs-minus" data-act="minus" aria-label="Меньше порций"' + (portions <= 1 ? ' disabled' : '') + '>−</button>' +
-      '<output>' + portions + ' порц.</output>' +
-      '<button type="button" id="rs-plus" data-act="plus" aria-label="Больше порций"' + (portions >= MAX_SET_PORTIONS ? ' disabled' : '') + '>+</button></span></div>' +
-      '<div class="btn-row"><button class="btn primary" type="button" data-act="share">Поделиться списком</button>' +
-      '<button class="btn" type="button" data-act="print">Печать</button></div></div>');
-    if (warn) html.push('<div class="warn-box">' + esc(warn) + '</div>');
-    html.push('<h2>' + esc(shop.label) + '</h2>');
-    if (!shop.sections.length) html.push('<p class="muted">Ничего не нужно.</p>');
-    shop.sections.forEach(function (sec) {
-      html.push('<h3>' + esc(sec.label) + '</h3>' + plainItems(sec.lines));
-    });
-    if (result.pantry.length) html.push('<h2>Проверить, что есть дома</h2>' + plainItems(result.pantry));
-    if (result.reminders.length) {
-      html.push('<div class="no-print"><h2>Что сделать заранее</h2><ul class="reminders">');
-      result.reminders.forEach(function (rem) {
-        var when = (rem.day < 0 ? 'Накануне' : 'В день готовки') + (rem.when === 'morning' ? ', утром' : ', вечером');
-        html.push('<li><strong>' + when + ':</strong> ' + esc(rem.text) + '</li>');
-      });
-      html.push('</ul></div>');
-    }
-    html.push('</div>');
-    main.innerHTML = html.join('');
-
-    main.querySelector('[data-act="print"]').addEventListener('click', function () {
-      window.print();
-    });
-    main.querySelector('[data-act="share"]').addEventListener('click', function () {
-      var text = shareText(plan, result, {});
-      share({ title: 'Список покупок — ' + plan.name, text: text }, text, 'Список скопирован');
+    var warn = Core.resolve(DATA, plan)[0].warn;
+    renderShopList(plan, {
+      heading: r.title,
+      intro: '<p class="muted no-print">Только для этого рецепта, в планы ничего не добавляется.</p>' +
+        '<p class="only-print">На ' + portions + ' порц.</p>' +
+        (warn ? '<div class="warn-box">' + esc(warn) + '</div>' : ''),
+      controls: '<div class="field shop-portions">Порции<span class="stepper">' +
+        '<button type="button" id="rs-minus" data-act="minus" aria-label="Меньше порций"' + (portions <= 1 ? ' disabled' : '') + '>−</button>' +
+        '<output>' + portions + ' порц.</output>' +
+        '<button type="button" id="rs-plus" data-act="plus" aria-label="Больше порций"' + (portions >= MAX_SET_PORTIONS ? ' disabled' : '') + '>+</button></span></div>',
     });
     Array.prototype.forEach.call(main.querySelectorAll('.stepper button'), function (btn) {
       btn.addEventListener('click', function () {
@@ -1754,15 +1749,6 @@ window.CookbookApp = true;
         if (again && !again.disabled) again.focus();
       });
     });
-  }
-
-  /** Lines of a list without ticks: product, amount and the «купить в день готовки» flag. */
-  function plainItems(lines) {
-    return '<ul class="items plain">' + lines.map(function (line) {
-      var flag = line.late ? 'хранится ~' + line.item.fridge + ' дн. — купить в день готовки' : '';
-      return '<li><span class="item-text"><span class="item-name">' + esc(line.c) + '</span> — ' + esc(Core.lineAmount(line)) +
-        (flag ? '<span class="item-flag">' + esc(flag) + '</span>' : '') + '</span></li>';
-    }).join('') + '</ul>';
   }
 
   // ------------------------------------------------------------ page chunks

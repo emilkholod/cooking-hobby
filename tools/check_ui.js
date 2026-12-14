@@ -7,7 +7,8 @@
  * switches, renames, copies and deletes plans, imports a shared link, adds
  * dishes from a recipe page through «Добавить в план» (sets, weeks, a
  * replaced slot, a remake, a new plan), opens the shopping list of one
- * recipe (portions, a remake, nothing stored), swipes (back from the left
+ * recipe (portions, a remake, nothing stored, the same list and shared text
+ * as a set holding only that dish), swipes (back from the left
  * quarter, the menu from further right, closing it, vertical moves, a
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
@@ -1142,7 +1143,7 @@ expect(main.querySelector('.stepper output').textContent === '4 порц.' && JS
 click(doc.getElementById('rs-minus'));
 expect(main.querySelector('.stepper output').textContent === '3 порц.' && JSON.stringify(shownLines()) === JSON.stringify(oneDishLines('lasagna', 3)), '«−» goes back to 3 portions');
 click(main.querySelector('[data-act="share"]'));
-expect(shared.text.startsWith(`Список покупок — ${titleOf('lasagna')}, 3 порц.\n\nКупить\n`) &&
+expect(shared.text.startsWith(`Список покупок — ${titleOf('lasagna')}, 3 порц.\n\nЗакупка накануне — `) &&
   oneDishLines('lasagna', 3).every((line) => shared.text.includes(line)) && shared.text.includes('\nПроверить, что есть дома\n'),
   'the shared text names the recipe and portions and lists every line');
 expect(!!main.querySelector('[data-act="print"]'), 'the recipe list has «Печать»');
@@ -1154,6 +1155,26 @@ expect(main.querySelector('.warn-box').textContent.includes(`нужен запа
   remakeNames.length && remakeNames.every((c) => ownProducts.has(c)) && JSON.stringify(shownLines()) === JSON.stringify(oneDishLines(remakeShopId, 2)),
   `a remake card says it needs yesterday's dinner and lists only its own products (${remakeNames.join(', ')})`);
 expect(JSON.stringify(store()) === plansBeforeShop, 'the recipe list adds nothing to the plans and stores nothing');
+
+// The list of a recipe is the list of a set holding only that dish: the same lines, sections, flags, reminders and shared text.
+const cookingDay = window.PlannerCore.emptySet(new Date()).date;
+for (const [id, portions] of [['day26-dinner-chicken-tikka-masala', 2], ['day26-dinner-chicken-tikka-masala', 4], ['lasagna', 3], [remakeShopId, 2]]) {
+  const name = `${titleOf(id)}, ${portions} порц.`;
+  const oneDish = { id: 'pone', name, kind: 'set', date: cookingDay, dishes: [portions === 2 ? { r: id } : { r: id, p: portions }], checks: {} };
+  await boot({ [DATA_KEY]: { schema: 2, app: '', savedAt: '', current: 'pone', plans: [oneDish] } });
+  go('#/shop');
+  const planLists = main.querySelector('.shop-lists').innerHTML.replace(/<label>|<\/label>|<input [^>]*>/g, '').replace(/ class="items"/g, ' class="items plain"');
+  const planDates = main.querySelector('.shop > p.muted').textContent;
+  click(main.querySelector('[data-act="share"]'));
+  const planText = shared.text;
+  go(`#/r/${id}/shop`);
+  for (let p = 2; p < portions; p++) click(doc.getElementById('rs-plus'));
+  click(main.querySelector('[data-act="share"]'));
+  const recipeLists = main.querySelector('.shop-lists').innerHTML;
+  expect(recipeLists === planLists && shared.text === planText && main.querySelector('.shop > p.muted').textContent === planDates &&
+    main.querySelectorAll('.items li').length > 3 && !main.querySelector('.items input'),
+    `«${titleOf(id)}» at ${portions} portions: the recipe list and the list of a one-dish set read the same, ticks aside, and share the same text (${planText.split('\n').length} lines)`);
+}
 
 // ------------------------------------------------------------ horizontal swipes
 /** A one-finger touch from `from` to `to` ([x, y]) on `target`, as touchstart and touchend. */
