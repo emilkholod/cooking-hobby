@@ -21,19 +21,23 @@
  * unverified cached or served, a failed install, and a recipe page rendered
  * offline from the cache. Last, the update banner «Доступна новая версия
  * сайта» with a simulated navigator.serviceWorker: a waiting worker,
- * «Обновить» (SKIP_WAITING, one reload, plans kept, the toast after it),
- * «Позже», a newer manifest without a new sw.js on the server (a toast,
- * nothing dropped), no service workers (a reload), the first install and
- * offline (no banner), the full refresh of the failure notice refused
- * without an answer from the server. Then the update mode against workers
- * sharing one CacheStorage, on fake timers where it waits: the network dies
- * right after «Обновить» (30 s, the old release keeps working and opens
- * offline), the network drops while the new files download (the staging
- * cache goes, the old cache stays), the new release installs (the old cache
- * goes only after its start), the new release fails to start (rollback with
- * a toast), and a connection that never answers (the app opens from the
- * cache at once, a lost file and a start without an offline copy end after
- * the timeouts).
+ * «Обновить» (SKIP_WAITING, one reload, plans kept, the toast after it), a
+ * newer manifest that only asks the browser for the new sw.js (no banner
+ * until its worker has installed), «Позже», no service workers (the
+ * manifest offers, a reload), the first install and offline (no banner),
+ * the full refresh of the failure notice refused without an answer from the
+ * server. Then the background install against workers sharing one
+ * CacheStorage, on fake timers where it waits: the start-up check finds a
+ * newer manifest (no banner while the worker downloads, the banner once it
+ * has verified everything), «Обновить» with the network down (the switch
+ * from the cache, BOOT_OK, the old cache goes only after the start), an
+ * install that fails on a checksum, a network lost half-way or files that
+ * never arrive (nothing shown, the old release intact, the next check
+ * succeeds), a takeover that does not happen (30 s, the old release keeps
+ * working and opens offline), the new release fails to start (rollback
+ * with a toast), and a connection that never answers (the app opens from
+ * the cache at once, a lost file and a start without an offline copy end
+ * after the timeouts).
  * Prints what it checked and exits non-zero if anything failed.
  * Usage: node tools/check_ui.js
  */
@@ -1447,34 +1451,36 @@ resetNet();
   expect(window.CookbookBoot.status === 'ready' && !!byName('Сохранённая') && toastText() === `Сайт обновлён до версии ${label(manifest.version)}`,
     `after the reload the plans are there and a toast says «${toastText()}»`);
 
-  // The manifest names another version and no worker waits: banner, «Позже», then «Обновить» finds no new sw.js.
+  // The manifest names another version: the page only asks the browser for the new sw.js; the banner waits for its worker. «Позже».
   resetNet();
+  const releaseA = buildRelease('2099-01-01-abcdef');
+  const releaseB = buildRelease('2099-02-02-abcdef');
   container = serviceWorkerContainer({ active: sworker });
   await boot(savedWeek, null, { serviceWorker: container });
   await until(() => checks() === 1, 'the start-up check');
-  net.replace['data/manifest.json'] = serverManifest('2099-01-01-abcdef');
+  Object.assign(net.replace, releaseA.files);
+  let openGate = null;
+  container.next = () => new Promise((resolve) => (openGate = resolve)).then(() => startWorker({ waits: true, source: releaseA.source }));
   showAgainLater();
+  await until(() => openGate, 'the background install');
+  await tick();
+  expect(container.updates >= 1 && checks() === 2 && !bannerShown() && !updateScreen(),
+    `shown again a while after the last check, the page asks the browser for a new sw.js and the server for its manifest; while the new worker downloads, nothing is shown (${container.updates} update requests)`);
+  openGate();
   await until(bannerShown, 'the banner');
-  expect(container.updates === 1 && checks() === 2,
-    'shown again a while after the last check, the page asks the browser for a new sw.js and the server for its manifest; a new version there shows the banner');
+  expect(bannerShown() && reloads() === 0, 'the banner appears once the new worker has installed and verified its release');
   click(banner().querySelector('[data-act="update-later"]'));
   expect(!bannerShown(), '«Позже» hides the banner');
   showAgainLater();
   await until(() => checks() === 3, 'the next check');
   await tick();
   expect(!bannerShown(), 'the same version found again stays hidden');
-  net.replace['data/manifest.json'] = serverManifest('2099-02-02-abcdef');
+  net.replace = { ...releaseB.files };
+  container.next = () => startWorker({ waits: true, source: releaseB.source });
   showAgainLater();
   await until(bannerShown, 'the banner of the next version');
-  expect(bannerShown(), 'another version found later shows the banner again');
+  expect(bannerShown(), 'another version installed later shows the banner again');
   const plansKept = snapshot();
-  cacheKeyCalls = 0;
-  click(banner().querySelector('[data-act="update-now"]'));
-  await until(() => !updateScreen(), 'the end of the update mode');
-  await tick();
-  expect(toastText() === 'Новая версия ещё не готова на сервере — попробуйте позже. Работает прежняя версия.' && container.updates === 4 &&
-    cacheKeyCalls === 0 && container.unregistered === 0 && reloads() === 0 && !bannerShown() && JSON.stringify(snapshot()) === JSON.stringify(plansKept),
-    `«Обновить» without a waiting worker asks the browser for the new sw.js; the server has none yet, so the page stays, nothing is dropped, and the toast says «${toastText()}»`);
   net.replace = {};
 
   // Without service workers (the site opened over plain HTTP) a reload is the whole update, once the server answers.
@@ -1537,9 +1543,8 @@ resetNet();
   expect(cacheKeyCalls === 0 && container.unregistered === 0 && reloads() === 0,
     'online by navigator.onLine but without an answer from the server, «Обновить» of the failure notice drops no cache and no worker and says the update needs the internet');
 
-  // ------------------------------------------------------------ update mode: the new release beside the working one
-  const UPDATE_STALLED = 'Не удалось обновить за 30 секунд: нет сети. Работает прежняя версия.';
-  const UPDATE_OFFLINE = 'Не удалось обновить: нет сети. Работает прежняя версия.';
+  // ------------------------------------------------------------ the new release installs beside the working one, then the update mode
+  const UPDATE_STALLED = 'Не удалось обновить за 30 секунд. Работает прежняя версия.';
   const ROLLED_BACK = 'Новая версия не запустилась — работает прежняя версия.';
   const NEW = manifest.version;
   const old = buildRelease(OLD);
@@ -1565,8 +1570,7 @@ resetNet();
    * `caches` (shared by every worker of the origin) controls a page of OLD
    * that started and confirmed it, so OLD is the good release; the page's
    * requests go through that worker. Then the server gets the release on
-   * disk and the page is shown again later: the banner offers it, no worker
-   * waits yet. Set container.next for the release a new sw.js installs.
+   * disk; no new worker is installed yet.
    */
   const runningOld = async (clock) => {
     resetNet();
@@ -1578,32 +1582,129 @@ resetNet();
     await boot(savedWeek, null, { serviceWorker: oldContainer, clock });
     await until(async () => (await stateOf(caches)).good === 'cookbook-' + OLD, 'the confirmation of OLD');
     net.replace = {};
-    showAgainLater();
-    await until(bannerShown, 'the banner');
     return { caches, oldWorker, container: oldContainer };
   };
+  /**
+   * Show the page of `origin` again later: its check asks the browser for a
+   * new sw.js, which installs in the background with `next` (a function
+   * starting a worker). Resolves to that worker once its install ran.
+   */
+  const findNew = async (origin, next) => {
+    let found = null;
+    origin.container.next = () => next().then((w) => (found = w));
+    showAgainLater();
+    await until(() => found, 'the background install');
+    await tick();
+    return found;
+  };
+  const cacheNames = (caches) => [...caches.stores.keys()].join(', ');
+  /** OLD is untouched after a background install that failed: its offline copy complete and good, nothing of the new release cached, nothing shown. */
+  const oldIntact = async (origin) => !bannerShown() && !updateScreen() && reloads() === 0 && window.CookbookBoot.version === OLD &&
+    await intact(origin.caches, OLD, old.FILES) && (await stateOf(origin.caches)).good === 'cookbook-' + OLD &&
+    ![...origin.caches.stores.keys()].some((key) => key.includes(NEW));
 
-  // The network dies right after «Обновить»: the update mode waits 30 s, then OLD goes on as it was.
-  let clock = fakeClock();
-  let origin = await runningOld(clock);
-  expect(window.CookbookBoot.version === OLD && await intact(origin.caches, OLD, old.FILES),
-    'a page of release OLD confirms its start to the worker: OLD becomes the good release, its offline copy complete');
-  origin.container.next = () => startWorker({ caches: origin.caches, waits: true, clock });
+  // A page of OLD starts while the server already has the new release: the start-up check finds the newer manifest
+  // and asks the browser for the new sw.js; the banner waits until the new worker has installed and verified it.
+  resetNet();
+  let origin = { caches: memoryCaches() };
+  Object.assign(net.replace, old.files);
+  origin.oldWorker = await startWorker({ source: old.source, caches: origin.caches });
+  net.replace = {};
+  origin.container = serviceWorkerContainer({ active: origin.oldWorker });
+  openGate = null;
+  let installedNew = null;
+  origin.container.next = () => new Promise((resolve) => (openGate = resolve))
+    .then(() => startWorker({ caches: origin.caches, waits: true })).then((w) => (installedNew = w));
+  worker = origin.oldWorker;
+  await boot(savedWeek, null, { serviceWorker: origin.container });
+  await until(() => openGate, 'the background install');
+  await tick();
+  expect(window.CookbookBoot.version === OLD && checks() === 1 && origin.container.updates === 1 && !bannerShown() &&
+    !origin.caches.stores.has('cookbook-' + NEW),
+    'the start-up check of a page of OLD finds a newer manifest: it only asks the browser for the new sw.js, and no banner shows while the new worker downloads');
+  openGate();
+  await until(bannerShown, 'the banner');
+  expect(installedNew.installed && await intact(origin.caches, NEW, swFiles) && await intact(origin.caches, OLD, old.FILES) && reloads() === 0,
+    'the banner appears once the new release is downloaded and verified in its own cache beside OLD\'s');
+
+  // «Обновить» with the network already down: the switch takes no network, the new release starts from its cache.
   let plansKeptBefore = snapshot();
+  net.offline = true;
+  net.log = [];
+  click(banner().querySelector('[data-act="update-now"]'));
+  await until(() => reloads() === 1, 'the reload');
+  expect(step() === 'Включаем новую версию…' && installedNew.skipped === 1 && origin.container.controller.sworker === installedNew &&
+    net.log.length === 0,
+    `with the network down «Обновить» switches to the downloaded release (SKIP_WAITING) and the page reloads once, asking the network nothing (${net.log.join(', ')})`);
+  expect(await intact(origin.caches, OLD, old.FILES) && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
+    'until the new release has started, OLD\'s cache is kept as the release to roll back to');
+  worker = installedNew;
+  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: installedNew }), session: tabSnapshot() });
+  await until(async () => (await stateOf(origin.caches)).good === 'cookbook-' + NEW, 'the confirmation of the new release');
+  expect(window.CookbookBoot.version === NEW && toastText() === `Сайт обновлён до версии ${label(NEW)}` && !!byName('Сохранённая') &&
+    !origin.caches.stores.has('cookbook-' + OLD) && await intact(origin.caches, NEW, swFiles),
+    'still offline, the new release starts from its cache and confirms it (BOOT_OK): only then is OLD\'s cache dropped; the plans are there and the toast says the site is updated');
+
+  // The background install fails — a file that does not match, the network lost half-way, a connection that stops
+  // answering: nothing is shown and OLD stays as it was; a later check installs the release and shows the banner.
+  origin = await runningOld();
+  net.flip['data/pages/week-3.json'] = { times: Infinity };
+  let attempt = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true }));
+  expect(!attempt.installed && await oldIntact(origin),
+    `a file of the new release that does not match its checksum fails the background install: no banner, OLD intact (caches: ${cacheNames(origin.caches)})`);
+  net.flip = {};
+  attempt = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true }));
+  await until(bannerShown, 'the banner');
+  expect(attempt.installed && await intact(origin.caches, NEW, swFiles), 'the next check installs the release and the banner appears');
+
+  origin = await runningOld();
+  net.dropAfter = 6; // the check, sw.js and four files of the new release, then no network
+  attempt = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true }));
+  expect(!attempt.installed && await oldIntact(origin),
+    `the network lost while the new files download fails the background install: the half-filled staging cache goes, no banner, OLD intact (caches: ${cacheNames(origin.caches)})`);
+  resetNet();
+  attempt = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true }));
+  await until(bannerShown, 'the banner');
+  expect(attempt.installed, 'back online, the next check installs the release and the banner appears');
+
+  let clock = fakeClock();
+  origin = await runningOld(clock);
+  net.hang = (file) => file.startsWith('data/pages/');
+  attempt = null;
+  origin.container.next = () => startWorker({ caches: origin.caches, waits: true, clock }).then((w) => (attempt = w));
+  showAgainLater();
+  await until(() => net.log.some((p) => p.startsWith('data/pages/')), 'the background download');
+  await clock.advance(20000);
+  await until(() => attempt, 'the end of the background install');
+  await tick();
+  expect(!attempt.installed && await oldIntact(origin),
+    `files that never arrive fail the background install after the timeouts: no banner, OLD intact (caches: ${cacheNames(origin.caches)})`);
+  net.hang = false;
+  attempt = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true, clock }));
+  await until(bannerShown, 'the banner');
+  expect(attempt.installed, 'once the connection answers again, the next check installs the release and the banner appears');
+
+  // The switch does not happen (the new worker never takes over) while the connection is dead too: 30 s, then OLD goes on as it was.
+  clock = fakeClock();
+  origin = await runningOld(clock);
+  const stuck = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true, clock }));
+  await until(bannerShown, 'the banner');
+  stuck.onSkip(() => {}); // skipWaiting is called, but the worker never activates
+  plansKeptBefore = snapshot();
   net.hang = true;
   click(banner().querySelector('[data-act="update-now"]'));
   await tick();
   expect(!!updateScreen() && updateScreen().textContent.includes('Обновляем сайт…') && updateScreen().textContent.includes('не больше 30 секунд') &&
-    !updateScreen().querySelector('button') && step() === 'Загружаем и проверяем файлы новой версии…' && !bannerShown(),
-    `«Обновить» opens the update mode: «Обновляем сайт…» covers the page with a progress line and nothing to press (${step()})`);
+    !updateScreen().querySelector('button') && step() === 'Включаем новую версию…' && stuck.skipped === 1 && !bannerShown(),
+    `«Обновить» opens the update mode: «Обновляем сайт…» covers the page with a progress line and nothing to press, and asks the waiting worker to take over (${step()})`);
   await clock.advance(29000);
-  expect(!!updateScreen() && reloads() === 0, 'with the network dead the update mode still waits after 29 s');
+  expect(!!updateScreen() && reloads() === 0, 'with the takeover not done the update mode still waits after 29 s');
   await clock.advance(1000);
   expect(!updateScreen() && toastText() === UPDATE_STALLED && reloads() === 0 && window.CookbookBoot.version === OLD,
     `after 30 s the update gives up: the screen goes, no reload, the page stays on OLD and the toast says «${toastText()}»`);
   expect(JSON.stringify(snapshot()) === JSON.stringify(plansKeptBefore) && await intact(origin.caches, OLD, old.FILES) &&
-    !origin.caches.stores.has('cookbook-' + NEW) && origin.container.unregistered === 0 && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
-    'the plans, the offline copy of OLD and its worker are untouched; nothing of the new release is cached');
+    origin.container.unregistered === 0 && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
+    'the plans, the offline copy of OLD and its worker are untouched');
   go('#/recipes');
   expect(main.querySelectorAll('.list a.row').length === 112 && !bannerShown(), 'the page goes on working on OLD, and the banner does not come back at once');
   net.log = [];
@@ -1612,44 +1713,13 @@ resetNet();
     net.log.every((p) => p.includes('latest=')),
     `with the connection still dead, the app opens at once from the offline copy of OLD: no file waits on the network (${net.log.join(', ')})`);
 
-  // The network drops while the new files download: the half-filled staging cache goes, OLD stays complete.
-  origin = await runningOld();
-  origin.container.next = () => startWorker({ caches: origin.caches, waits: true });
-  plansKeptBefore = snapshot();
-  net.dropAfter = 6; // sw.js and five files of the new release, then no network
-  click(banner().querySelector('[data-act="update-now"]'));
-  await until(() => !updateScreen(), 'the end of the update mode');
-  const left = [...origin.caches.stores.keys()];
-  expect(toastText() === UPDATE_OFFLINE && reloads() === 0 && window.CookbookBoot.version === OLD,
-    `the install of the new release fails half-way and the update ends with «${toastText()}», no reload`);
-  expect(await intact(origin.caches, OLD, old.FILES) && !left.some((key) => key.includes(NEW)) && JSON.stringify(snapshot()) === JSON.stringify(plansKeptBefore),
-    `the half-downloaded release is discarded — no staging cache, no cache of it — and OLD's offline copy and the plans are intact (caches: ${left.join(', ')})`);
-
-  // The new release installs: it takes over and the page reloads; OLD's cache goes only once the new release has started.
-  origin = await runningOld();
-  let installedNew = null;
-  origin.container.next = () => startWorker({ caches: origin.caches, waits: true }).then((w) => (installedNew = w));
-  plansKeptBefore = snapshot();
-  click(banner().querySelector('[data-act="update-now"]'));
-  await until(() => reloads() === 1, 'the reload');
-  expect(step() === 'Включаем новую версию…' && installedNew && installedNew.skipped === 1 && origin.container.controller.sworker === installedNew,
-    'the new release downloads and verifies into its own cache, then takes over (SKIP_WAITING) and the page reloads once');
-  expect(await intact(origin.caches, OLD, old.FILES) && await intact(origin.caches, NEW, swFiles) && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
-    'until the new release has started, both caches are kept and OLD stays the release to roll back to');
-  worker = installedNew;
-  await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: installedNew }), session: tabSnapshot() });
-  await until(async () => (await stateOf(origin.caches)).good === 'cookbook-' + NEW, 'the confirmation of the new release');
-  expect(window.CookbookBoot.version === NEW && toastText() === `Сайт обновлён до версии ${label(NEW)}` && !!byName('Сохранённая') &&
-    !origin.caches.stores.has('cookbook-' + OLD) && await intact(origin.caches, NEW, swFiles),
-    'the new release starts and confirms it: only then is OLD\'s cache dropped; the plans are there and the toast says the site is updated');
-
   // The new release fails to start: the worker serves OLD again, and the next start runs OLD with a toast.
   const BAD = '2026-06-06-bad000';
   const bad = buildRelease(BAD, { breakApp: true });
   origin = await runningOld();
   Object.assign(net.replace, bad.files);
-  let broken = null;
-  origin.container.next = () => startWorker({ caches: origin.caches, waits: true, source: bad.source }).then((w) => (broken = w));
+  const broken = await findNew(origin, () => startWorker({ caches: origin.caches, waits: true, source: bad.source }));
+  await until(bannerShown, 'the banner');
   plansKeptBefore = snapshot();
   click(banner().querySelector('[data-act="update-now"]'));
   await until(() => reloads() === 1, 'the reload into the new release');

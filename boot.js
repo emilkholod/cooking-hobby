@@ -28,7 +28,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-14-d687f2';
+  var APP_VERSION = '2026-12-14-c0b5cc';
   var MESSAGE = 'Данные сайта загрузились не полностью. Нажмите «Обновить сайт».';
   var NEWER_MESSAGE = 'Вышла новая версия сайта. Нажмите «Обновить сайт».';
   var STATUS_TEXT = {
@@ -397,17 +397,22 @@
   // ------------------------------------------------------------ new release
 
   /*
-   * A new release reaches a running page in two ways. The main one: the
-   * browser installs the new sw.js, which verifies every file and then waits
-   * (registration «updatefound», the new worker «installed» while this page
-   * has a controller). The other: data/manifest.json on the server names
-   * another version — asked on start, when the page is shown again and every
-   * CHECK_EVERY, together with a request to the browser to look for a new
-   * sw.js. Either way the banner offers «Обновить» / «Позже»; nothing reloads
-   * on its own. «Обновить» opens the update mode (applyUpdate): the new
-   * release is downloaded and verified beside the working one, and only then
-   * takes over; whatever stops it within UPDATE_TIMEOUT leaves the working
-   * release as it was.
+   * A new release is offered only once it can be switched to without the
+   * network. The browser installs the new sw.js in the background, and the
+   * worker downloads and verifies every file into a cache of its own, then
+   * waits (registration «updatefound», the new worker «installed» while this
+   * page has a controller): only then does the banner offer «Обновить» /
+   * «Позже». The page asks for that install: the browser is asked for a new
+   * sw.js, and data/manifest.json on the server is read past every cache — on
+   * start, when the page is shown again and every CHECK_EVERY; a manifest of
+   * another version asks the browser once more (fetchInBackground), and shows
+   * nothing by itself. An install that fails shows nothing either; the next
+   * check tries again. Nothing reloads on its own. «Обновить» opens the
+   * update mode (applyUpdate): the waiting worker takes over and the page
+   * reloads from its cache; a switch not done within UPDATE_TIMEOUT leaves
+   * the working release as it was. A page without a service worker has no
+   * background install: the manifest alone offers the release, and
+   * «Обновить» reloads once the server answers.
    */
   var CHECK_EVERY = 30 * 60 * 1000;
   var CHECK_GAP = 60 * 1000; // a page shown again this soon after a check does not check again
@@ -416,20 +421,23 @@
   var UNKNOWN_RELEASE = 'unknown'; // a newer release whose version is not known yet
   var UPDATE_FAILED = {
     offline: 'Не удалось обновить: нет сети. Работает прежняя версия.',
-    timeout: 'Не удалось обновить за 30 секунд: нет сети. Работает прежняя версия.',
-    broken: 'Не удалось обновить: файлы новой версии пришли с ошибками. Работает прежняя версия.',
-    missing: 'Новая версия ещё не готова на сервере — попробуйте позже. Работает прежняя версия.',
+    timeout: 'Не удалось обновить за 30 секунд. Работает прежняя версия.',
+    missing: 'Новая версия пока не готова — попробуйте позже. Работает прежняя версия.',
   };
   var ROLLED_BACK = 'Новая версия не запустилась — работает прежняя версия.';
 
   var registration = null; // of sw.js, once registered
-  var registering = null; // promise of that registration, or of null when there is none
+  var settleRegistration = null;
+  // Resolves to the registration of sw.js, or to null without one, once watchForUpdates knows; app.js may ask before that.
+  var registered = new Promise(function (resolve) {
+    settleRegistration = resolve;
+  });
   var serverVersion = null; // the version data/manifest.json had on the server at the last check
   var offered = null; // { version, worker } of the update the banner offers
   var dismissed = null; // { version, worker } of the update «Позже» or a failed update hid
   var updating = null; // { timer } of the update under way since «Обновить», else null
   var switching = false; // SKIP_WAITING was sent: the next controller change reloads
-  var gaveUp = false; // an update failed: a worker that finishes installing later is offered again
+  var gaveUp = false; // an update failed: a worker that installs later is offered again, of the same version too
   var reloading = false;
   var lastCheck = 0;
   var updateScreen = null;
@@ -447,13 +455,27 @@
     });
   }
 
-  /** Resolve to true when the server already has the manifest of another release than this page, which is then offered. */
+  /**
+   * Resolve to true when the server already has the manifest of another
+   * release than this page. With a service worker that release is then
+   * installed in the background and offered once it waits; without one the
+   * manifest alone offers it.
+   */
   function newerRelease() {
     return latestVersion().then(function (version) {
       if (!version || version === APP_VERSION) return false;
-      offerUpdate({ version: version });
+      registered.then(function (reg) {
+        if (reg) fetchInBackground(reg);
+        else offerUpdate({ version: version });
+      });
       return true;
     });
+  }
+
+  /** Ask the browser for the new sw.js unless a worker is already installing; no UI, a failure waits for the next check. */
+  function fetchInBackground(reg) {
+    if (reg.installing) return;
+    reg.update().catch(function () { /* the next check tries again */ });
   }
 
   /** The version the server had at the last check when it is not this page's, else null. */
@@ -498,11 +520,14 @@
   }
 
   /**
-   * Offer an update because app.js met plans or a link written by a newer
-   * release, and ask the server which release it has.
+   * app.js met plans or a link written by a newer release: check for it now.
+   * With a service worker the banner waits until the release is installed;
+   * without one it is offered at once.
    */
   function suggestUpdate() {
-    offerUpdate({ version: newerServerVersion() || (offered && offered.version) || UNKNOWN_RELEASE });
+    registered.then(function (reg) {
+      if (!reg) offerUpdate({ version: newerServerVersion() || (offered && offered.version) || UNKNOWN_RELEASE });
+    });
     checkForUpdate();
   }
 
@@ -519,15 +544,16 @@
 
   /**
    * «Обновить»: the update mode. A screen «Обновляем сайт…» covers the page
-   * while the new release is made ready (stageUpdate) — downloaded and
-   * verified by the new sw.js into a cache of its own beside the working
-   * one; only then does it take over, and the page reloads once it controls
-   * the page. Without a service worker there is no offline copy to protect,
-   * and a reload is the whole update once the server answers. Whatever stops
-   * it — no network, a file that does not verify, no new sw.js on the server,
-   * or UPDATE_TIMEOUT — ends the update mode with a toast, and the page goes
-   * on with the release it has, offline copy included. The user has already
-   * chosen to update, so nothing asks again; plans stay in localStorage.
+   * while the release the banner offers takes over: its worker has already
+   * downloaded and verified every file into a cache of its own, so the
+   * switch needs no network, and the page reloads once that worker controls
+   * it. Without a service worker there is no offline copy to protect, and a
+   * reload is the whole update once the server answers. Whatever stops it —
+   * no answer from the server without a service worker, a waiting worker
+   * that is gone, or UPDATE_TIMEOUT — ends the update mode with a toast, and
+   * the page goes on with the release it has, offline copy included. The
+   * user has already chosen to update, so nothing asks again; plans stay in
+   * localStorage.
    */
   function applyUpdate() {
     if (updating) return;
@@ -538,7 +564,7 @@
     run.timer = setTimeout(function () {
       giveUp(run, 'timeout');
     }, UPDATE_TIMEOUT);
-    (registering || Promise.resolve(null)).then(stageUpdate).then(function (worker) {
+    registered.then(readyRelease).then(function (worker) {
       if (updating !== run) return;
       stepUpdate('Включаем новую версию…');
       noteUpdate();
@@ -555,11 +581,12 @@
   }
 
   /**
-   * Resolve to the worker of the new release, installed and verified, or to
-   * null without a service worker once the server answers; reject with
-   * { reason } (a key of UPDATE_FAILED) when the release cannot be made ready.
+   * Resolve to the worker of the offered release, installed and verified —
+   * the waiting one, or the one already in control when another tab of the
+   * site switched to it — or to null without a service worker once the
+   * server answers; reject with { reason } (a key of UPDATE_FAILED) otherwise.
    */
-  function stageUpdate(reg) {
+  function readyRelease(reg) {
     if (!reg) {
       stepUpdate('Проверяем связь с сервером…');
       return reachServer().then(function () {
@@ -567,32 +594,10 @@
       });
     }
     if (reg.waiting) return Promise.resolve(reg.waiting);
-    stepUpdate('Загружаем и проверяем файлы новой версии…');
-    if (reg.installing) return installed(reg.installing);
-    return reg.update().then(function () {
-      if (reg.waiting) return reg.waiting;
-      if (reg.installing) return installed(reg.installing);
-      throw failure('missing');
-    }, function () {
-      throw failure('offline');
-    });
-  }
-
-  /** Resolve to `worker` once it has installed; an install that failed is put down to the network or to the files. */
-  function installed(worker) {
-    return new Promise(function (resolve, reject) {
-      function check() {
-        if (worker.state === 'redundant') {
-          reachServer().then(function () {
-            reject(failure('broken'));
-          }, reject);
-        } else if (worker.state !== 'installing') {
-          resolve(worker);
-        }
-      }
-      worker.addEventListener('statechange', check);
-      check();
-    });
+    var worker = offered && offered.worker;
+    if (worker && worker === navigator.serviceWorker.controller) return Promise.resolve(worker);
+    // The browser dropped the downloaded release; the next check installs it again.
+    return Promise.reject(failure('missing'));
   }
 
   /** Resolve once the server answers within NETWORK_TIMEOUT, else reject with the reason «offline». */
@@ -723,7 +728,10 @@
     });
   }
 
-  /** Register sw.js, offer the release a new worker installs, and check for one on start, on return and every CHECK_EVERY. */
+  /**
+   * Register sw.js, offer the release a new worker has installed and
+   * verified, and check for one on start, on return and every CHECK_EVERY.
+   */
   function watchForUpdates() {
     var container = 'serviceWorker' in navigator && location.protocol !== 'file:' ? navigator.serviceWorker : null;
     if (container) {
@@ -731,7 +739,7 @@
         // The first install also takes control of the page; only «Обновить» reloads.
         if (switching) reload();
       });
-      registering = container.register('sw.js').then(function (reg) {
+      container.register('sw.js').then(function (reg) {
         registration = reg;
         // A worker that already waits installed a release before this page opened.
         if (reg.waiting && container.controller) offerUpdate({ worker: reg.waiting, version: newerServerVersion() });
@@ -739,9 +747,9 @@
           var fresh = reg.installing;
           if (!fresh) return;
           fresh.addEventListener('statechange', function () {
-            // Without a controller this is the first install: it activates at once and there is nothing to offer.
+            // «redundant» is a failed install: nothing is shown. Without a controller this is the first install,
+            // which activates at once, and there is nothing to offer either.
             if (fresh.state !== 'installed' || !container.controller) return;
-            // A release that a failed update left downloading is ready now: «Обновить» takes no network any more.
             if (gaveUp) dismissed = null;
             offerUpdate({ worker: fresh, version: newerServerVersion() });
           });
@@ -749,7 +757,9 @@
         return reg;
       }).catch(function () {
         return null; // offline support is optional
-      });
+      }).then(settleRegistration);
+    } else {
+      settleRegistration(null);
     }
     checkForUpdate();
     document.addEventListener('visibilitychange', function () {
