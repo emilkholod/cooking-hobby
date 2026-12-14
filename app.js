@@ -376,9 +376,91 @@ window.CookbookApp = true;
     }
   });
 
+  /*
+   * Horizontal swipes on a touch screen. The home-screen app has no
+   * edge-swipe «back» of its own (a Safari tab has), so a swipe right that
+   * starts in the left quarter of the screen goes back to the previous page
+   * of the app; one that starts further right opens the menu (narrow
+   * screens, where it is a drawer), and a swipe left closes it. A swipe is a
+   * quick, mostly horizontal move; touches on fields, inside something that
+   * scrolls sideways, or while the picker, a dialog or the update screen is
+   * up are left to the page.
+   */
+  var SWIPE_MIN_PX = 60;
+  var SWIPE_MAX_MS = 600;
+  var swipe = null; // where and when the current one-finger touch started
+
+  /** True when `el` or an ancestor can scroll sideways: a wide table, a row of chips. */
+  function scrollsSideways(el) {
+    for (; el && el.nodeType === 1 && el !== document.body; el = el.parentElement) {
+      if (el.scrollWidth > el.clientWidth + 1) {
+        var overflow = window.getComputedStyle(el).overflowX;
+        if (overflow === 'auto' || overflow === 'scroll') return true;
+      }
+    }
+    return false;
+  }
+
+  document.addEventListener('touchstart', function (e) {
+    swipe = null;
+    if (e.touches.length !== 1 || document.querySelector('.picker, .dialog-scrim, .update-mode')) return;
+    var target = e.target;
+    if (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (scrollsSideways(target)) return;
+    swipe = { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now() };
+  }, { passive: true });
+
+  document.addEventListener('touchend', function (e) {
+    var start = swipe;
+    swipe = null;
+    if (!start || !e.changedTouches.length) return;
+    var dx = e.changedTouches[0].clientX - start.x;
+    var dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= 2 * Math.abs(dy) || Date.now() - start.at > SWIPE_MAX_MS) return;
+    if (document.body.classList.contains('nav-open')) {
+      if (dx < 0) setDrawer(false);
+    } else if (dx > 0 && start.x < window.innerWidth / 4) {
+      if (navDepth > 0) history.back();
+    } else if (dx > 0 && !wide.matches) {
+      setDrawer(true);
+    }
+  }, { passive: true });
+
+  document.addEventListener('touchcancel', function () {
+    swipe = null;
+  }, { passive: true });
+
   // ------------------------------------------------------------ router
 
+  /*
+   * How many pages of the app stand behind the current one in the tab's
+   * history: the swipe «back» does nothing on the first page of a visit. Each
+   * history entry carries its depth in history.state, so «back», «forward»
+   * and a reload read it back; an entry without one is a new page, one
+   * deeper — unless the app replaced the previous entry (replaceHash).
+   */
+  var navDepth = -1;
+  var replacing = false;
+
+  function trackDepth() {
+    var state = history.state;
+    if (state && typeof state.depth === 'number') {
+      navDepth = state.depth;
+    } else {
+      navDepth = replacing ? Math.max(navDepth, 0) : navDepth + 1;
+      history.replaceState({ depth: navDepth }, '');
+    }
+    replacing = false;
+  }
+
+  /** Go to `hash` in place of the current history entry. */
+  function replaceHash(hash) {
+    replacing = true;
+    location.replace(hash);
+  }
+
   function route() {
+    trackDepth();
     var hash = decodeURIComponent(location.hash.replace(/^#/, '')) || '/';
     var query = '';
     var q = hash.indexOf('?');
@@ -410,7 +492,7 @@ window.CookbookApp = true;
       title = 'Все рецепты';
       renderRecipes();
     } else if (page === 'r' && !byId[parts[1]] && DATA.renames[parts[1]]) {
-      location.replace('#/r/' + DATA.renames[parts[1]] + (parts[2] === 'shop' ? '/shop' : '')); // a link to a renamed card
+      replaceHash('#/r/' + DATA.renames[parts[1]] + (parts[2] === 'shop' ? '/shop' : '')); // a link to a renamed card
       return;
     } else if (page === 'r' && byId[parts[1]]) {
       var r = byId[parts[1]];
@@ -783,7 +865,7 @@ window.CookbookApp = true;
     var shared = /(?:^|&)p=([^&]+)/.exec(query || '');
     if (shared) {
       importShared(shared[1]);
-      location.replace('#/planner');
+      replaceHash('#/planner');
       return;
     }
     var plan = activePlan();
@@ -1757,7 +1839,7 @@ window.CookbookApp = true;
     var target = document.getElementById(id);
     if (target) {
       e.preventDefault();
-      history.replaceState(null, '', a.getAttribute('href'));
+      history.replaceState(history.state, '', a.getAttribute('href')); // keeps the depth of the swipe «back»
       target.scrollIntoView();
     }
   });

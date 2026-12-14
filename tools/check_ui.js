@@ -7,7 +7,9 @@
  * switches, renames, copies and deletes plans, imports a shared link, adds
  * dishes from a recipe page through «Добавить в план» (sets, weeks, a
  * replaced slot, a remake, a new plan), opens the shopping list of one
- * recipe (portions, a remake, nothing stored), checks that the list, its shared
+ * recipe (portions, a remake, nothing stored), swipes (back from the left
+ * quarter, the menu from further right, closing it, vertical moves, a
+ * scrollable table, a field, a dialog), checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
  * the sidebar footer (version and data self-check), and starts new pages from the storage of older site
  * versions to check the migration, a reload after it and a plan holding a
@@ -1110,6 +1112,55 @@ expect(main.querySelector('.warn-box').textContent.includes(`нужен запа
   remakeNames.length && remakeNames.every((c) => ownProducts.has(c)) && JSON.stringify(shownLines()) === JSON.stringify(oneDishLines(remakeShopId, 2)),
   `a remake card says it needs yesterday's dinner and lists only its own products (${remakeNames.join(', ')})`);
 expect(JSON.stringify(store()) === plansBeforeShop, 'the recipe list adds nothing to the plans and stores nothing');
+
+// ------------------------------------------------------------ horizontal swipes
+/** A one-finger touch from `from` to `to` ([x, y]) on `target`, as touchstart and touchend. */
+function swipeOn(target, from, to) {
+  for (const [type, [x, y]] of [['touchstart', from], ['touchend', to]]) {
+    const e = new window.Event(type, { bubbles: true });
+    const point = { clientX: x, clientY: y, target };
+    Object.defineProperty(e, 'touches', { value: type === 'touchstart' ? [point] : [] });
+    Object.defineProperty(e, 'changedTouches', { value: [point] });
+    target.dispatchEvent(e);
+  }
+}
+const menuOpen = () => doc.body.classList.contains('nav-open');
+await boot();
+let backs = 0;
+window.history.back = () => {
+  backs += 1;
+};
+const quarter = window.innerWidth / 4;
+swipeOn(main, [quarter - 10, 300], [quarter + 150, 310]);
+expect(backs === 0 && !menuOpen(), 'on the first page of a visit a swipe right from the left quarter does nothing');
+go('#/recipes');
+swipeOn(main, [quarter - 10, 300], [quarter + 150, 310]);
+expect(backs === 1 && !menuOpen(), `a swipe right from x < 25 % of the width goes back and does not open the menu (x = ${quarter - 10} of ${window.innerWidth})`);
+swipeOn(main, [quarter, 300], [quarter + 150, 310]);
+expect(menuOpen() && backs === 1, 'a swipe right from x ≥ 25 % opens the menu');
+swipeOn(doc.getElementById('scrim'), [quarter + 200, 300], [quarter + 20, 300]);
+expect(!menuOpen(), 'a swipe left closes the open menu');
+swipeOn(main, [quarter + 50, 100], [quarter + 130, 400]);
+swipeOn(main, [quarter - 10, 100], [quarter + 60, 400]);
+expect(!menuOpen() && backs === 1, 'a mostly vertical swipe neither opens the menu nor goes back');
+swipeOn(main, [quarter + 50, 300], [quarter + 90, 300]);
+expect(!menuOpen(), 'a move shorter than 60 px is not a swipe');
+swipeOn(doc.getElementById('rc-search'), [quarter + 10, 60], [quarter + 200, 60]);
+expect(!menuOpen(), 'a swipe that starts in a text field is left to the field');
+go('#/r/lasagna');
+await settle();
+const wrap = main.querySelector('.table-wrap');
+Object.defineProperty(wrap, 'scrollWidth', { configurable: true, value: 900 });
+Object.defineProperty(wrap, 'clientWidth', { configurable: true, value: 300 });
+if (window.getComputedStyle(wrap).overflowX !== 'auto') wrap.style.overflowX = 'auto'; // jsdom may not apply styles.css
+const cell = wrap.querySelector('td');
+swipeOn(cell, [quarter + 10, 300], [quarter + 200, 300]);
+swipeOn(cell, [quarter - 10, 300], [quarter + 200, 300]);
+expect(!menuOpen() && backs === 1, 'a swipe that starts in a horizontally scrollable table does nothing');
+click(main.querySelector('[data-act="add-to-plan"]'));
+swipeOn(doc.querySelector('.dialog-scrim'), [quarter + 10, 300], [quarter + 200, 300]);
+expect(!menuOpen() && !!doc.querySelector('.dialog-scrim'), 'swipes are off while a dialog is open');
+click(doc.querySelector('.dialog-scrim [data-act="cancel"]'));
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');
