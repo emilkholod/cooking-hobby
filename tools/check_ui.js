@@ -1012,7 +1012,7 @@ expect(toastEl().textContent === `Добавлено в «${added.name}» Отк
 const febWeek = window.PlannerCore.emptyPlan(new Date(2030, 1, 1));
 Object.assign(febWeek, { id: 'pfeb', name: 'Февраль', start: '2030-02-04' });
 febWeek.days[0].b = { r: 'breakfast-millet-porridge' };
-febWeek.days[1].b = { r: 'breakfast-scotch-eggs' };
+febWeek.days[0].l = { r: 'ukha' };
 febWeek.days[0].d = { r: 'tefteli' };
 febWeek.days[3].d = { r: 'day01-dinner-chicken-paprikash' };
 const guests = { kind: 'set', id: 'pguests', name: 'Гости', date: '2030-02-09', dishes: [{ r: 'ukha' }], checks: {} };
@@ -1040,15 +1040,21 @@ const lasagnaItems = [...new Set(window.COOKBOOK._byId.lasagna.ing.map((i) => i.
 expect(h1() === 'Список покупок — Гости' && lasagnaItems.every((c) => shopNames.has(c)) && main.textContent.includes(titleOf('lasagna')),
   `the shopping list of the set holds the ${lasagnaItems.length} products of the lasagna`);
 
-dlg = openAdd('breakfast-cheese-toast');
+/** The day and meal slot the dialog has chosen for a week: «1b» is завтрак of day index 1. */
+const slotChosen = (dlg) => dlg.querySelector('#atp-day').value + dlg.querySelector('.chips [data-slot][aria-pressed="true"]').getAttribute('data-slot');
+dlg = openAdd('moussaka');
 change(dlg.querySelector('#atp-plan'), 'pfeb');
-expect(dlg.querySelector('#atp-slot-b').getAttribute('aria-pressed') === 'true' && dlg.querySelector('#atp-day').value === '2' && okText(dlg) === 'Добавить',
-  'a breakfast card in a week opens on завтрак of the first day with that slot free');
+expect(slotChosen(dlg) === '1b' && !dlg.querySelector('.atp-taken') && okText(dlg) === 'Добавить',
+  `a dinner card in a week opens on the first empty slot in time — завтрак of day 2 after a full day 1 — not on ужин (${slotChosen(dlg)})`);
 click(dlg.querySelector('#atp-ok'));
-expect(byName('Февраль').days[2].b.r === 'breakfast-cheese-toast' && store().current === 'pfeb', 'the breakfast lands on that day, the week becomes the open plan');
+expect(byName('Февраль').days[1].b.r === 'moussaka' && store().current === 'pfeb', 'the dish lands on that slot, the week becomes the open plan');
+dlg = openAdd('breakfast-cheese-toast');
+expect(slotChosen(dlg) === '1l' && okText(dlg) === 'Добавить', `the next dish goes to the next empty slot, обед of the same day (${slotChosen(dlg)})`);
+click(dlg.querySelector('[data-act="cancel"]'));
 
 dlg = openAdd('moussaka');
-expect(dlg.querySelector('#atp-day').value === '1' && !dlg.querySelector('.atp-taken'), 'a dinner card opens on the first free ужин');
+click(dlg.querySelector('#atp-slot-d'));
+expect(slotChosen(dlg) === '1d' && !dlg.querySelector('.atp-taken'), 'another meal can be chosen: the day moves to the first one with it empty');
 change(dlg.querySelector('#atp-day'), '0');
 expect(dlg.querySelector('.atp-taken').textContent.includes('Сейчас здесь: ' + titleOf('tefteli')) && okText(dlg) === 'Заменить',
   `an occupied slot names its dish and the button reads «Заменить» (${okText(dlg)})`);
@@ -1058,9 +1064,8 @@ expect(byName('Февраль').days[0].d.r === 'moussaka' && !byName('Февр�
 const remakeId = 'day02-lunch-paprikash-soup';
 const remakeWarn = `Нет запаса: приготовьте ужин «${titleOf('day01-dinner-chicken-paprikash')}» накануне или выберите другое блюдо.`;
 dlg = openAdd(remakeId);
-expect(dlg.querySelector('#atp-slot-l').classList.contains('active') && dlg.querySelector('#atp-day').value === '0' &&
-  dlg.querySelector('.warn-box').textContent === remakeWarn && !dlg.querySelector('#atp-ok').disabled,
-  'a lunch remake opens on обед; without its dinner the day before it shows the planner warning and can still be added');
+expect(slotChosen(dlg) === '1l' && dlg.querySelector('.warn-box').textContent === remakeWarn && !dlg.querySelector('#atp-ok').disabled,
+  'a lunch remake opens on the first empty slot; without its dinner the day before it shows the planner warning and can still be added');
 change(dlg.querySelector('#atp-day'), '4');
 expect(!dlg.querySelector('.warn-box'), 'with its dinner the day before the warning is gone');
 change(dlg.querySelector('#atp-day'), '1');
@@ -1088,11 +1093,16 @@ expect(h1() === newSetName && main.textContent.includes(titleOf('lasagna')), 'th
 const today = new Date();
 const thisWeek = window.PlannerCore.emptyPlan(today);
 Object.assign(thisWeek, { id: 'pnow', name: 'Эта неделя', start: window.PlannerCore.isoDate(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 2)) });
-await boot({ [DATA_KEY]: { schema: 2, app: '', savedAt: '', current: 'pnow', plans: [thisWeek] } });
+thisWeek.days[2].b = { r: 'breakfast-millet-porridge' };
+const fullWeek = window.PlannerCore.template(window.COOKBOOK, Object.assign(window.PlannerCore.emptyPlan(new Date(2030, 2, 1)), { id: 'pfull', name: 'Полная', checks: {} }), 1);
+await boot({ [DATA_KEY]: { schema: 2, app: '', savedAt: '', current: 'pnow', plans: [thisWeek, fullWeek] } });
 dlg = openAdd('breakfast-cheese-toast');
-expect(dlg.querySelector('#atp-day').value === '2', 'inside the week the dialog starts on today, not on a past day');
+expect(slotChosen(dlg) === '2l', `inside the week the dialog starts from today: the empty slots of past days are skipped (${slotChosen(dlg)})`);
 click(dlg.querySelector('#atp-slot-d'));
-expect(dlg.querySelector('#atp-day').value === '2' && dlg.querySelector('#atp-slot-d').classList.contains('active'), 'another slot can be chosen');
+expect(slotChosen(dlg) === '2d', 'another slot can be chosen');
+change(dlg.querySelector('#atp-plan'), 'pfull');
+expect(slotChosen(dlg) === '0b' && dlg.querySelector('.atp-taken') && okText(dlg) === 'Заменить',
+  `a full week opens on завтрак of its first day and offers «Заменить» (${slotChosen(dlg)}, ${okText(dlg)})`);
 click(dlg.querySelector('[data-act="cancel"]'));
 
 // ------------------------------------------------------------ «Список покупок» of one recipe

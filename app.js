@@ -1619,19 +1619,34 @@ window.CookbookApp = true;
   var NEW_SET = 'new-set';
   var NEW_WEEK = 'new-week';
 
-  /** The meal slot a card goes to by default: breakfasts to завтрак, lunches to обед, everything else to ужин. */
-  function defaultSlot(r) {
-    return r.meal === 'breakfast' ? 'b' : r.meal === 'lunch' ? 'l' : 'd';
+  /** The day of a week the dialog counts from: today when the week is under way, else its first day. */
+  function firstDay(plan) {
+    var t = todayIndex(plan);
+    return t >= 0 && t <= 6 ? t : 0;
   }
 
   /**
-   * The day of a week the dialog starts on: the first day whose `slot` is
-   * empty, counting from today when today falls inside the week; when every
-   * such day is taken, today (or the first day).
+   * The slot of a week the dialog starts on: the first empty one in time —
+   * завтрак, обед, ужин of a day, then the next day — counting from
+   * firstDay; when all of them are taken, завтрак of that day.
+   */
+  function firstFreeSlot(plan) {
+    var from = firstDay(plan);
+    for (var i = from; i < 7; i++) {
+      for (var j = 0; j < Core.SLOTS.length; j++) {
+        if (!plan.days[i][Core.SLOTS[j]]) return { day: i, slot: Core.SLOTS[j] };
+      }
+    }
+    return { day: from, slot: Core.SLOTS[0] };
+  }
+
+  /**
+   * The day the dialog moves to when the user picks the meal `slot`: the
+   * first day from firstDay with that slot empty; when every such day is
+   * taken, firstDay.
    */
   function defaultDay(plan, slot) {
-    var t = todayIndex(plan);
-    var from = t >= 0 && t <= 6 ? t : 0;
+    var from = firstDay(plan);
     for (var i = from; i < 7; i++) {
       if (!plan.days[i][slot]) return i;
     }
@@ -1650,7 +1665,8 @@ window.CookbookApp = true;
    * «Добавить в план» of a recipe page: a dialog choosing a saved plan (the
    * open one first) or a new set / new week with the default date and name;
    * without plans the new set is chosen.
-   * A week takes a day and a meal slot, an occupied slot is replaced; a set
+   * A week takes a day and a meal slot, starting on its first empty slot in
+   * time (firstFreeSlot), and an occupied slot is replaced; a set
    * takes portions, and a dish already in it gets the portions added instead
    * of a second line. Remakes show the planner's warning but can be added.
    * The target plan becomes the open one; a toast links to it.
@@ -1661,10 +1677,19 @@ window.CookbookApp = true;
     drafts[NEW_SET] = Core.emptySet(new Date());
     drafts[NEW_WEEK] = Core.emptyPlan(new Date());
     var open = activePlan();
-    var state = { key: open ? open.id : NEW_SET, slot: defaultSlot(r), day: 0, dayTouched: false, portions: Core.SET_PORTIONS };
+    var state = { key: open ? open.id : NEW_SET, slot: Core.SLOTS[0], day: 0, dayTouched: false, portions: Core.SET_PORTIONS };
 
     function target() {
       return drafts[state.key] || findPlan(loadStore(), state.key);
+    }
+
+    /** Put the day and the slot on the first empty slot of the chosen week. */
+    function startSlot() {
+      var plan = target();
+      if (!plan || Core.isSet(plan)) return;
+      var free = firstFreeSlot(plan);
+      state.day = free.day;
+      state.slot = free.slot;
     }
 
     function startDay() {
@@ -1767,7 +1792,7 @@ window.CookbookApp = true;
       if (e.target.id === 'atp-plan') {
         state.key = e.target.value;
         state.dayTouched = false;
-        startDay();
+        startSlot();
       } else if (e.target.id === 'atp-day') {
         state.day = +e.target.value;
         state.dayTouched = true;
@@ -1795,7 +1820,7 @@ window.CookbookApp = true;
     });
 
     Boot.showDialog(el);
-    startDay();
+    startSlot();
     draw();
     ok.focus();
   }
