@@ -501,7 +501,8 @@ expect(store().plans.length === 1 && current().name === 'Неделя с 13 де
 expect(!!doc.getElementById('pl-start') && !!doc.getElementById('plan-switch'), 'planner of the week opens with the plan switcher');
 const tpl = doc.getElementById('pl-template');
 change(tpl, '1');
-expect(main.querySelectorAll('.slot-pick.filled').length === 19, `template week 1 fills 19 slots (${main.querySelectorAll('.slot-pick.filled').length})`);
+// 7 days × 3 meals; day 0 breakfast and lunch are reserve cards linked from the menu table.
+expect(main.querySelectorAll('.slot-pick.filled').length === 21, `template week 1 fills 21 slots (${main.querySelectorAll('.slot-pick.filled').length})`);
 
 // Remove Monday's lunch and pick it again through the picker.
 click(main.querySelector('[data-act="remove"][data-day="1"][data-slot="l"]'));

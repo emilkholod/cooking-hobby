@@ -620,10 +620,23 @@
     return plan;
   }
 
-  /** Fill the plan with the menu days 7(n−1) … 7(n−1)+6 of the four-week menu. */
+  /**
+   * Fill the plan with the menu days 7(n−1) … 7(n−1)+6 of the four-week menu:
+   * each slot gets the card its menu card is for, or the card the menu table
+   * links in that cell (a reserve dish, as on day 0) when no menu card is.
+   */
   function template(data, plan, week) {
     var first = 7 * (week - 1);
     var byDay = {};
+    var byId = index(data);
+    Object.keys(data.weeks || {}).forEach(function (n) {
+      data.weeks[n].rows.forEach(function (row) {
+        row.cells.forEach(function (cell, j) {
+          var id = cell.ids[0];
+          if (id && byId[id] && j < SLOTS.length) byDay[row.day + SLOT_MEAL[SLOTS[j]][0]] = id;
+        });
+      });
+    });
     data.recipes.forEach(function (r) {
       if (r.kind === 'calendar') byDay[r.day + r.meal[0]] = r.id;
     });
