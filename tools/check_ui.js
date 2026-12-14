@@ -11,6 +11,9 @@
  * quarter, the menu from further right, closing it, vertical moves, a
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
+ * page dragged by the «back» swipe (springing back under 30 %, sliding out
+ * and the previous page sliding in past it or after a fling, the scroll left
+ * to the router, the rubber band of the first page, reduced motion), the
  * «×» of every search field,
  * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
@@ -1283,6 +1286,80 @@ expect(menuOpen(), 'reduced motion: a slow swipe left of 120 px (1.6 s) is not a
 await drag(doc.getElementById('scrim'), dragX(x0 + 300, -40, -80), 50);
 expect(!menuOpen() && /@media \(prefers-reduced-motion: reduce\) \{\s*\.sidebar \{ transition: none; \}/.test(css),
   'reduced motion: a quick 80 px swipe left closes the menu at once, with no slide in styles.css');
+
+// ------------------------------------------------------------ the page follows a «back» swipe
+await boot();
+const mainCol = doc.querySelector('.main-col');
+const pageAt = () => `${mainCol.style.transform || 'none'} ${mainCol.style.opacity || '1'} ${doc.body.classList.contains('page-drag')}`;
+const pageRests = () => until(() => !doc.body.classList.contains('page-drag') && !mainCol.style.transform && !mainCol.style.opacity, 'the page at rest');
+let pageBacks = 0;
+let scrolls = [];
+window.scrollTo = (...args) => scrolls.push(args.join(','));
+window.history.back = () => {
+  pageBacks += 1;
+  go('#/recipes'); // the entry before #/r/lasagna, as the browser would
+};
+go('#/recipes');
+await frame();
+go('#/r/lasagna');
+await frame();
+const edge = quarter - 10 - 200; // well inside the left quarter
+let midPage = '';
+preventedMove = await drag(main, dragX(edge, 100, 200), 100, () => {
+  midPage = pageAt();
+});
+expect(midPage === 'translateX(200px) 1 true' && preventedMove && sidebarEl.style.transform === '',
+  `the page follows a slow drag right from the left quarter with a shadow (page-drag), the menu stays put, the page does not scroll (${midPage})`);
+await pageRests();
+expect(pageBacks === 0 && h1() === titleOf('lasagna'), `released at 200 px (under 30 % of ${window.innerWidth}) without speed, the page springs back and stays`);
+scrolls = [];
+await drag(main, dragX(edge, 150, 350), 100, () => {
+  midPage = pageAt();
+});
+const leaving = pageAt();
+await until(() => pageBacks === 1, 'history.back after the page slid out');
+const entering = `${pageAt()} ${mainCol.style.transition}`;
+await pageRests();
+expect(midPage === 'translateX(350px) 1 true' && leaving === `translateX(${window.innerWidth}px) 1 true` &&
+  entering === 'none 1 true transform 200ms ease-out, opacity 200ms ease-out' && mainCol.style.transition === '' && h1() === 'Все рецепты',
+  `released past 30 %, the page slides out to the right, history.back renders the previous page and it slides and fades in to rest (${leaving} → ${entering})`);
+expect(scrolls.length > 0 && scrolls.every((s) => s === '0,0'), `the previous page is scrolled by the router alone, as on any «back» (scrollTo calls: ${scrolls.join(' | ')})`);
+go('#/r/lasagna');
+await frame();
+await drag(main, dragX(edge, 15, 35, 50), 16);
+await until(() => pageBacks === 2, 'history.back after a fling');
+await pageRests();
+expect(h1() === 'Все рецепты', 'a quick flick of 50 px goes back by its speed');
+
+await boot();
+const firstCol = doc.querySelector('.main-col');
+let firstBacks = 0;
+window.history.back = () => {
+  firstBacks += 1;
+};
+midPage = '';
+await drag(doc.getElementById('main'), dragX(edge, 100, 200), 100, () => {
+  midPage = firstCol.style.transform;
+});
+const rubber = +(/translateX\(([\d.]+)px\)/.exec(midPage) || [0, 0])[1];
+await until(() => !doc.body.classList.contains('page-drag') && !firstCol.style.transform, 'the first page at rest');
+await drag(doc.getElementById('main'), dragX(edge, 15, 35, 50), 16);
+await until(() => !doc.body.classList.contains('page-drag') && !firstCol.style.transform, 'the first page at rest after a flick');
+expect(rubber > 0 && rubber <= 40 && firstBacks === 0,
+  `on the first page of a visit a drag of 200 px moves the page only ${Math.round(rubber)} px and it returns; neither it nor a flick goes back`);
+
+await boot({}, null, { reducedMotion: true });
+let calmBacks = 0;
+window.history.back = () => {
+  calmBacks += 1;
+};
+go('#/recipes');
+await frame();
+midPage = '';
+preventedMove = await drag(doc.getElementById('main'), dragX(edge, 60, 120), 50, () => {
+  midPage = doc.querySelector('.main-col').style.transform + doc.body.classList.contains('page-drag');
+});
+expect(calmBacks === 1 && midPage === 'false' && !preventedMove, 'reduced motion: the page does not move, a quick swipe right from the left quarter goes back at once');
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');

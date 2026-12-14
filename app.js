@@ -425,6 +425,15 @@ window.CookbookApp = true;
    * follows the finger: a quick, mostly horizontal swipe (SWIPE_MIN_PX
    * within SWIPE_MAX_MS) opens or closes the menu at once, as does a swipe
    * whose moves never reached the page.
+   *
+   * The «back» swipe drags the page the same way: the main column (not the
+   * menu) follows the finger with a shadow on its left edge; released past
+   * BACK_SHARE of the screen width or after a fling it slides out to the
+   * right, history.back() renders the previous page and that page slides in
+   * from the left (PAGE_MS); otherwise the page springs back. On the first
+   * page of a visit it only gives a little (RUBBER_PX) and returns. The
+   * router scrolls the previous page exactly as on any «back»: the
+   * animation moves the column, never the scroll position.
    */
   var SWIPE_MIN_PX = 60;
   var SWIPE_MAX_MS = 600;
@@ -432,6 +441,12 @@ window.CookbookApp = true;
   var FLING_PX_MS = 0.5; // 500 px/s in the gesture's direction finishes it whatever the distance
   var FLING_MIN_PX = 24; // …once the finger has moved this far, so a tap never counts
   var MENU_SHARE = 0.35;
+  var BACK_SHARE = 0.3;
+  var RUBBER_PX = 40; // the furthest the first page of a visit gives
+  var PAGE_MS = 200;
+  var mainCol = document.querySelector('.main-col');
+  var pageTimer = 0; // the end of the page animation under way
+  var pageEnter = false; // the next route is the page a back swipe went to: it slides in
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /*
    * The current one-finger touch: where and when it started, the gesture it
@@ -444,7 +459,38 @@ window.CookbookApp = true;
 
   /** True when a touch in `mode` can be dragged: the drags exist only with motion. */
   function draggable(mode) {
-    return (mode === 'menu' || mode === 'close') && !reduceMotion.matches;
+    return !!mode && !reduceMotion.matches;
+  }
+
+  /**
+   * Put the main column `x` px to the right at `opacity`: at once (`ms` 0,
+   * a drag) or as a transition of `ms`, after which `done` runs.
+   */
+  function movePage(x, opacity, ms, done) {
+    window.clearTimeout(pageTimer);
+    document.body.classList.add('page-drag');
+    mainCol.style.transition = ms ? 'transform ' + ms + 'ms ease-out, opacity ' + ms + 'ms ease-out' : 'none';
+    mainCol.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    mainCol.style.opacity = opacity === 1 ? '' : String(opacity);
+    if (done) pageTimer = window.setTimeout(done, ms + 30); // not transitionend: it never comes for a transform left unchanged
+  }
+
+  /** The page where it belongs, with no animation pending. */
+  function restPage() {
+    window.clearTimeout(pageTimer);
+    pageEnter = false;
+    mainCol.style.transition = '';
+    mainCol.style.transform = '';
+    mainCol.style.opacity = '';
+    document.body.classList.remove('page-drag');
+  }
+
+  /** The previous page, just rendered by the router, slides and fades in from the left. */
+  function slidePageIn() {
+    pageEnter = false;
+    movePage(-RUBBER_PX, 0, 0);
+    mainCol.getBoundingClientRect(); // lay the start out, so the transition runs from it
+    movePage(0, 1, PAGE_MS, restPage);
   }
 
   /** Width of the drawer, also when the page has not laid it out (a test page). */
@@ -452,8 +498,13 @@ window.CookbookApp = true;
     return sidebar.getBoundingClientRect().width || Math.min(window.innerWidth * 0.8, 300);
   }
 
-  /** Put the dragged panel where the finger is now. */
+  /** Put the dragged panel — the menu, or the page for «back» — where the finger is now. */
   function paintDrag(s) {
+    if (s.mode === 'back') {
+      var dx = Math.max(0, s.dx);
+      movePage(navDepth > 0 ? dx : RUBBER_PX * dx / (dx + 3 * RUBBER_PX), 1, 0);
+      return;
+    }
     var w = drawerWidth();
     var pos = Math.max(0, Math.min(w, (s.mode === 'close' ? w : 0) + s.dx));
     sidebar.style.transform = 'translateX(' + (pos - w) + 'px)';
@@ -489,7 +540,7 @@ window.CookbookApp = true;
         return;
       }
       s.locked = true;
-      document.body.classList.add('drawer-drag');
+      if (s.mode !== 'back') document.body.classList.add('drawer-drag');
     }
     if (e.cancelable) e.preventDefault();
     s.dx = dx;
@@ -511,8 +562,19 @@ window.CookbookApp = true;
   function finishDrag(s, dx, speed) {
     if (s.frame) window.cancelAnimationFrame(s.frame);
     var sign = s.mode === 'close' ? -1 : 1; // the gesture's direction
-    var done = Math.abs(speed) >= FLING_PX_MS ? sign * speed > 0 && sign * dx >= FLING_MIN_PX : sign * dx >= MENU_SHARE * drawerWidth();
-    setDrawer(s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
+    var span = s.mode === 'back' ? BACK_SHARE * window.innerWidth : MENU_SHARE * drawerWidth();
+    var done = Math.abs(speed) >= FLING_PX_MS ? sign * speed > 0 && sign * dx >= FLING_MIN_PX : sign * dx >= span;
+    if (s.mode !== 'back') {
+      setDrawer(s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
+    } else if (done && navDepth > 0) {
+      movePage(window.innerWidth, 1, PAGE_MS * 0.8, function () {
+        pageEnter = true;
+        pageTimer = window.setTimeout(restPage, 3 * PAGE_MS); // no page came: show the current one again
+        history.back();
+      });
+    } else {
+      movePage(0, 1, PAGE_MS, restPage);
+    }
   }
 
   /** The quick swipe of a touch that did not drag: reduced motion, or no moves reached the page. */
@@ -545,11 +607,13 @@ window.CookbookApp = true;
     stopDragMoves();
     if (s && s.locked) {
       if (s.frame) window.cancelAnimationFrame(s.frame);
-      setDrawer(s.mode === 'close');
+      if (s.mode === 'back') movePage(0, 1, PAGE_MS, restPage);
+      else setDrawer(s.mode === 'close');
     }
   }
 
   document.addEventListener('touchstart', function (e) {
+    if (document.body.classList.contains('page-drag') && !(swipe && swipe.locked)) return; // the page is still sliding
     abandonSwipe();
     if (e.touches.length !== 1 || document.querySelector('.picker, .dialog-scrim, .update-mode')) return;
     var target = e.target;
@@ -676,6 +740,7 @@ window.CookbookApp = true;
     } else if (!main.querySelector('.day.today')) {
       window.scrollTo(0, 0);
     }
+    if (pageEnter) slidePageIn();
   }
 
   window.addEventListener('hashchange', route);
