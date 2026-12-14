@@ -1,0 +1,14 @@
+# Hooks of the cooking site. Install once per clone:
+#   pre-commit install
+# The build rewrites generated files (data/, sw.js, boot.js, tools/published_ids.json);
+# when it changes them the commit stops — stage them (git add -A) and commit again.
+
+repos:
+  - repo: local
+    hooks:
+      - id: build
+        name: rebuild data (tools/build.py)
+        entry: python3 tools/build.py
+        language: system
+        pass_filenames: false
+        always_run: true
