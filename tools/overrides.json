@@ -38,6 +38,7 @@
   "day27-breakfast-kutab": [{"when": "evening", "text": "замесить тесто и подготовить зелень для кутабов"}],
   "day28-breakfast-adjarian-khachapuri": [{"when": "evening", "text": "замесить тесто для хачапури по-аджарски"}],
   "day14-dinner-stuffed-chicken-spinach": [{"when": "evening", "text": "по желанию сделать начинку из шпината и сыра"}],
+  "day15-lunch-borscht": [{"when": "evening", "text": "сварить борщ к завтрашнему обеду (около 2 ч, активно 55 мин)"}],
   "day17-dinner-chicken-shashlik": [{"when": "morning", "text": "замариновать курицу для шашлыка (2–8 ч)"}],
   "day25-dinner-lyulya-kebab": [{"when": "evening", "text": "по желанию сформовать люля"}],
   "day26-dinner-chicken-tikka-masala": [{"when": "morning", "text": "замариновать курицу для тикки (10 мин)"}],
