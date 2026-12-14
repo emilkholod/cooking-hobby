@@ -1,7 +1,8 @@
 /*
  * Cooking site UI: hash router, pages (my plans, one plan, planner, shopping
- * list, recipes, weeks, reserve, basics), the dish picker, the «Добавить в
- * план» dialog of a recipe page and the drawer.
+ * list, recipes, the shopping list of one recipe, weeks, reserve, basics),
+ * the dish picker, the «Добавить в план» dialog of a recipe page and the
+ * drawer.
  * boot.js loads this file last, once the data has passed its checks: the
  * metadata comes from data/recipes.js (window.COOKBOOK, built by
  * tools/build.py), the HTML of the recipe pages, prep plans and documents
@@ -409,13 +410,18 @@ window.CookbookApp = true;
       title = 'Все рецепты';
       renderRecipes();
     } else if (page === 'r' && !byId[parts[1]] && DATA.renames[parts[1]]) {
-      location.replace('#/r/' + DATA.renames[parts[1]]); // a link to a renamed card
+      location.replace('#/r/' + DATA.renames[parts[1]] + (parts[2] === 'shop' ? '/shop' : '')); // a link to a renamed card
       return;
     } else if (page === 'r' && byId[parts[1]]) {
       var r = byId[parts[1]];
       nav = r.kind === 'reserve' ? 'reserve' : 'recipes';
-      title = r.title;
-      renderRecipe(r);
+      if (parts[2] === 'shop') {
+        title = 'Список покупок';
+        renderRecipeShop(r);
+      } else {
+        title = r.title;
+        renderRecipe(r);
+      }
     } else if (page === 'week' && DATA.weeks[parts[1]]) {
       nav = 'week' + parts[1];
       title = 'Неделя ' + parts[1];
@@ -1364,7 +1370,8 @@ window.CookbookApp = true;
     if (r.level) html.push('<span class="tag">уровень ' + esc(r.level) + '</span>');
     if (r.time) html.push('<span class="tag">' + esc(r.time) + '</span>');
     html.push('<span class="tag">' + r.portions + ' порц.</span></div>');
-    html.push('<div class="btn-row recipe-actions no-print"><button class="btn primary" type="button" data-act="add-to-plan">Добавить в план</button></div>');
+    html.push('<div class="btn-row recipe-actions no-print"><button class="btn primary" type="button" data-act="add-to-plan">Добавить в план</button>' +
+      '<a class="btn" href="#/r/' + r.id + '/shop" data-act="recipe-shop">Список покупок</a></div>');
     var links = [];
     if (r.kind === 'calendar') {
       var week = weekOfDay(r.day);
@@ -1385,6 +1392,84 @@ window.CookbookApp = true;
     fillWhenLoaded(main.querySelector('[data-loading]'), chunkEntry(r.page, 'recipes', r.id), function (page) {
       return '<p class="card-head">' + page.head + '</p>' + page.html;
     });
+  }
+
+  // ------------------------------------------------------------ shopping list of one recipe
+
+  // Portions chosen on the shopping list of a recipe, by recipe id; kept for this visit only.
+  var recipeShopPortions = {};
+
+  /**
+   * «Список покупок» of one recipe (#/r/<id>/shop): the list of a one-dish
+   * set that lives on this page only — nothing is added to the plans and
+   * nothing is ticked. Portions start at a set dish's 2. A lunch remake
+   * lists its own products only: its base is yesterday's dinner, which the
+   * set's warning names.
+   */
+  function renderRecipeShop(r) {
+    var portions = recipeShopPortions[r.id] || Core.SET_PORTIONS;
+    var plan = Core.emptySet(new Date());
+    plan.name = r.title + ', ' + portions + ' порц.';
+    plan.dishes.push(portions === Core.SET_PORTIONS ? { r: r.id } : { r: r.id, p: portions });
+    var result = Core.shopping(DATA, plan);
+    var shop = result.shops[0];
+    shop.label = 'Купить';
+    var warn = result.resolved[0].warn;
+    var html = ['<div class="shop recipe-shop">'];
+    html.push('<h1>Список покупок — ' + esc(r.title) + '</h1>');
+    html.push('<p class="muted no-print">Только для этого рецепта, в планы ничего не добавляется.</p>');
+    html.push('<p class="only-print">На ' + portions + ' порц.</p>');
+    html.push('<div class="no-print"><div class="field">Порции<span class="stepper">' +
+      '<button type="button" id="rs-minus" data-act="minus" aria-label="Меньше порций"' + (portions <= 1 ? ' disabled' : '') + '>−</button>' +
+      '<output>' + portions + ' порц.</output>' +
+      '<button type="button" id="rs-plus" data-act="plus" aria-label="Больше порций"' + (portions >= MAX_SET_PORTIONS ? ' disabled' : '') + '>+</button></span></div>' +
+      '<div class="btn-row"><button class="btn primary" type="button" data-act="share">Поделиться списком</button>' +
+      '<button class="btn" type="button" data-act="print">Печать</button></div></div>');
+    if (warn) html.push('<div class="warn-box">' + esc(warn) + '</div>');
+    html.push('<h2>' + esc(shop.label) + '</h2>');
+    if (!shop.sections.length) html.push('<p class="muted">Ничего не нужно.</p>');
+    shop.sections.forEach(function (sec) {
+      html.push('<h3>' + esc(sec.label) + '</h3>' + plainItems(sec.lines));
+    });
+    if (result.pantry.length) html.push('<h2>Проверить, что есть дома</h2>' + plainItems(result.pantry));
+    if (result.reminders.length) {
+      html.push('<div class="no-print"><h2>Что сделать заранее</h2><ul class="reminders">');
+      result.reminders.forEach(function (rem) {
+        var when = (rem.day < 0 ? 'Накануне' : 'В день готовки') + (rem.when === 'morning' ? ', утром' : ', вечером');
+        html.push('<li><strong>' + when + ':</strong> ' + esc(rem.text) + '</li>');
+      });
+      html.push('</ul></div>');
+    }
+    html.push('</div>');
+    main.innerHTML = html.join('');
+
+    main.querySelector('[data-act="print"]').addEventListener('click', function () {
+      window.print();
+    });
+    main.querySelector('[data-act="share"]').addEventListener('click', function () {
+      var text = shareText(plan, result, {});
+      share({ title: 'Список покупок — ' + plan.name, text: text }, text, 'Список скопирован');
+    });
+    Array.prototype.forEach.call(main.querySelectorAll('.stepper button'), function (btn) {
+      btn.addEventListener('click', function () {
+        var delta = btn.getAttribute('data-act') === 'plus' ? 1 : -1;
+        recipeShopPortions[r.id] = Math.max(1, Math.min(MAX_SET_PORTIONS, portions + delta));
+        var y = window.scrollY;
+        renderRecipeShop(r);
+        window.scrollTo(0, y);
+        var again = document.getElementById(btn.id);
+        if (again && !again.disabled) again.focus();
+      });
+    });
+  }
+
+  /** Lines of a list without ticks: product, amount and the «купить в день готовки» flag. */
+  function plainItems(lines) {
+    return '<ul class="items plain">' + lines.map(function (line) {
+      var flag = line.late ? 'хранится ~' + line.item.fridge + ' дн. — купить в день готовки' : '';
+      return '<li><span class="item-text"><span class="item-name">' + esc(line.c) + '</span> — ' + esc(Core.lineAmount(line)) +
+        (flag ? '<span class="item-flag">' + esc(flag) + '</span>' : '') + '</span></li>';
+    }).join('') + '</ul>';
   }
 
   // ------------------------------------------------------------ page chunks

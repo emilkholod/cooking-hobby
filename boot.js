@@ -28,7 +28,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-14-779172';
+  var APP_VERSION = '2026-12-14-940724';
   var MESSAGE = 'Данные сайта загрузились не полностью. Нажмите «Обновить сайт».';
   var NEWER_MESSAGE = 'Вышла новая версия сайта. Нажмите «Обновить сайт».';
   var STATUS_TEXT = {

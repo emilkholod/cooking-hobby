@@ -6,7 +6,8 @@
  * week from the menu, picks dishes through the picker, ticks shopping lines,
  * switches, renames, copies and deletes plans, imports a shared link, adds
  * dishes from a recipe page through «Добавить в план» (sets, weeks, a
- * replaced slot, a remake, a new plan), checks that the list, its shared
+ * replaced slot, a remake, a new plan), opens the shopping list of one
+ * recipe (portions, a remake, nothing stored), checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
  * the sidebar footer (version and data self-check), and starts new pages from the storage of older site
  * versions to check the migration, a reload after it and a plan holding a
@@ -945,6 +946,8 @@ go('#/shop');
 expect(main.querySelectorAll('.items input').length > 0 && !main.textContent.includes('gone-from-the-collection'), 'the set list holds only the dishes that exist');
 go('#/r/day14-dinner-chicken-kiev');
 expect(window.location.hash === '#/r/day14-dinner-stuffed-chicken-spinach', 'a link to a renamed card leads to the new one');
+go('#/r/day14-dinner-chicken-kiev/shop');
+expect(window.location.hash === '#/r/day14-dinner-stuffed-chicken-spinach/shop', 'a link to the shopping list of a renamed card leads to the new card\'s list');
 
 // ------------------------------------------------------------ «Добавить в план» on a recipe page
 /** Open the dialog of the recipe page `id`; returns it. */
@@ -1063,6 +1066,50 @@ dlg = openAdd('breakfast-cheese-toast');
 expect(dlg.querySelector('#atp-day').value === '2', 'inside the week the dialog starts on today, not on a past day');
 click(dlg.querySelector('#atp-slot-d'));
 expect(dlg.querySelector('#atp-day').value === '2' && dlg.querySelector('#atp-slot-d').classList.contains('active'), 'another slot can be chosen');
+click(dlg.querySelector('[data-act="cancel"]'));
+
+// ------------------------------------------------------------ «Список покупок» of one recipe
+/** «Продукт — количество» of every line a one-dish set of `id` at `portions` buys, in the order the page shows them. */
+function oneDishLines(id, portions) {
+  const dish = portions === 2 ? { r: id } : { r: id, p: portions };
+  const list = window.PlannerCore.shopping(window.COOKBOOK, { kind: 'set', date: '2030-01-05', dishes: [dish], checks: {} });
+  return [...list.shops[0].sections.flatMap((s) => s.lines), ...list.pantry].map((l) => l.c + ' — ' + window.PlannerCore.lineAmount(l));
+}
+const shownLines = () => [...main.querySelectorAll('.items .item-text')].map((t) => t.querySelector('.item-name').textContent + t.childNodes[1].textContent);
+const plansBeforeShop = JSON.stringify(store());
+go('#/r/lasagna');
+const recipeShop = main.querySelector('[data-act="recipe-shop"]');
+expect(!!recipeShop && recipeShop.textContent === 'Список покупок' && recipeShop.getAttribute('href') === '#/r/lasagna/shop' &&
+  recipeShop.parentNode === main.querySelector('[data-act="add-to-plan"]').parentNode,
+  'a recipe page has «Список покупок» next to «Добавить в план», leading to #/r/<id>/shop');
+go('#/r/lasagna/shop');
+const lasagna2 = oneDishLines('lasagna', 2);
+expect(h1() === 'Список покупок — ' + titleOf('lasagna') && doc.getElementById('topbar-title').textContent === 'Список покупок' &&
+  main.querySelector('.stepper output').textContent === '2 порц.' && JSON.stringify(shownLines()) === JSON.stringify(lasagna2) &&
+  !main.querySelector('.items input') && main.textContent.includes('Проверить, что есть дома') &&
+  [...main.querySelectorAll('.shop h3')].every((h) => window.PlannerCore.SECTIONS.some((s) => s[1] === h.textContent)),
+  `the recipe list starts at 2 portions, by store sections with the pantry part and no ticks (${lasagna2.length} lines)`);
+expect(shownLines().every((t) => !FRACTION.test(t) && !DOT_DECIMAL.test(t)), 'the recipe list writes decimals with a comma, no fraction glyphs');
+click(doc.getElementById('rs-plus'));
+click(doc.getElementById('rs-plus'));
+const lasagna4 = oneDishLines('lasagna', 4);
+expect(main.querySelector('.stepper output').textContent === '4 порц.' && JSON.stringify(shownLines()) === JSON.stringify(lasagna4) &&
+  JSON.stringify(lasagna4) !== JSON.stringify(lasagna2), '«+» twice gives 4 portions and the doubled quantities');
+click(doc.getElementById('rs-minus'));
+expect(main.querySelector('.stepper output').textContent === '3 порц.' && JSON.stringify(shownLines()) === JSON.stringify(oneDishLines('lasagna', 3)), '«−» goes back to 3 portions');
+click(main.querySelector('[data-act="share"]'));
+expect(shared.text.startsWith(`Список покупок — ${titleOf('lasagna')}, 3 порц.\n\nКупить\n`) &&
+  oneDishLines('lasagna', 3).every((line) => shared.text.includes(line)) && shared.text.includes('\nПроверить, что есть дома\n'),
+  'the shared text names the recipe and portions and lists every line');
+expect(!!main.querySelector('[data-act="print"]'), 'the recipe list has «Печать»');
+const remakeShopId = 'day02-lunch-paprikash-soup';
+go(`#/r/${remakeShopId}/shop`);
+const ownProducts = new Set(window.COOKBOOK._byId[remakeShopId].ing.map((i) => i.c));
+const remakeNames = [...main.querySelectorAll('.items .item-name')].map((x) => x.textContent);
+expect(main.querySelector('.warn-box').textContent.includes(`нужен запас ужина «${titleOf('day01-dinner-chicken-paprikash')}»`) &&
+  remakeNames.length && remakeNames.every((c) => ownProducts.has(c)) && JSON.stringify(shownLines()) === JSON.stringify(oneDishLines(remakeShopId, 2)),
+  `a remake card says it needs yesterday's dinner and lists only its own products (${remakeNames.join(', ')})`);
+expect(JSON.stringify(store()) === plansBeforeShop, 'the recipe list adds nothing to the plans and stores nothing');
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');
