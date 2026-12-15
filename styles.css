@@ -123,9 +123,12 @@ body.drawer-drag .sidebar { transition: none; box-shadow: 0 0 24px rgba(0, 0, 0,
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none; }
 }
-/* The back swipe moves the main column (inline transform, app.js): a shadow on its left edge, nothing sticks out to the right. */
-body.page-drag .layout { overflow-x: clip; }
-body.page-drag .main-col { background: var(--bg); box-shadow: -8px 0 18px rgba(0, 0, 0, 0.14); will-change: transform; }
+/* The back swipe moves the top bar and the main column as one (the same inline transform, app.js): a shadow on
+   their left edge, nothing sticks out to the right (clip keeps the top bar sticky), and the closed drawer —
+   still sliding shut after a tap in the menu — stays out of sight. */
+body.page-drag .page { overflow-x: clip; }
+body.page-drag .topbar, body.page-drag .main-col { background: var(--bg); box-shadow: -8px 0 18px rgba(0, 0, 0, 0.14); will-change: transform; }
+body.page-drag:not(.nav-open) .sidebar { visibility: hidden; }
 
 /* Overlays only catch taps and stay transparent: Safari tints its bottom toolbar
    with the colour at the screen edge, and a dimming layer turns it grey. */
@@ -224,6 +227,7 @@ body.page-drag .main-col { background: var(--bg); box-shadow: -8px 0 18px rgba(0
     transition: none;
   }
   body.nav-collapsed .sidebar { display: none; }
+  body.page-drag:not(.nav-open) .sidebar { visibility: visible; } /* a column of the page here, not a drawer */
   .scrim { display: none; }
 }
 

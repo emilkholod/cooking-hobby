@@ -404,14 +404,21 @@ window.CookbookApp = true;
    * within SWIPE_MAX_MS) opens or closes the menu at once, as does a swipe
    * whose moves never reached the page.
    *
-   * The «back» swipe drags the page the same way: the main column (not the
-   * menu) follows the finger with a shadow on its left edge; released past
-   * BACK_SHARE of the screen width or after a fling it slides out to the
-   * right, history.back() renders the previous page and that page slides in
-   * from the left (PAGE_MS); otherwise the page springs back. On the first
-   * page of a visit it only gives a little (RUBBER_PX) and returns. The
-   * router scrolls the previous page exactly as on any «back»: the
-   * animation moves the column, never the scroll position.
+   * The «back» swipe drags the page the same way: the top bar and the main
+   * column (not the menu, which styles.css hides meanwhile) follow the finger
+   * as one, with the same transform in the same frame, and a shadow on their
+   * left edge; released past BACK_SHARE of the screen width or after a fling
+   * they slide out to the right, history.back() renders the previous page
+   * and that page slides in from the left (PAGE_MS); otherwise the page
+   * springs back. On the first page of a visit it only gives a little
+   * (RUBBER_PX) and returns. The router scrolls the previous page exactly as
+   * on any «back»: the animation moves the panels, never the scroll position.
+   *
+   * Which gesture a touch is gets decided once, at touchstart, by where it
+   * starts; a «back» touch never moves or opens the menu. One gesture goes
+   * back at most once (goBack): not while an earlier history.back() waits for
+   * its page, and not when a navigation came in while the finger was down —
+   * the browser's own «back», say — since that one already went back.
    */
   var BACK_ZONE = 0.1; // a swipe right starting left of this share of the width goes back, any other opens the menu
   var SWIPE_MIN_PX = 60;
@@ -423,16 +430,21 @@ window.CookbookApp = true;
   var BACK_SHARE = 0.3;
   var RUBBER_PX = 40; // the furthest the first page of a visit gives
   var PAGE_MS = 200;
+  var BACK_WAIT_MS = 1000; // a history.back() whose page has not come by then no longer blocks the next one
   var mainCol = document.querySelector('.main-col');
+  var pagePanels = [document.querySelector('.topbar'), mainCol]; // what the «back» swipe moves, as one
   var pageTimer = 0; // the end of the page animation under way
   var pageEnter = false; // the next route is the page a back swipe went to: it slides in
+  var navCount = 0; // navigations so far (routes and popstate): a gesture that saw one does not go back itself
+  var backPending = false; // a swipe called history.back() and its page has not come yet
+  var backTimer = 0;
   var reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   /*
    * The current one-finger touch: where and when it started, the gesture it
    * can become (`mode`: 'menu' opens, 'close' closes, 'back' goes back),
    * whether it is a drag yet (`locked`), or a scroll (`dropped`), the latest
-   * sideways move `dx`, recent positions for the release speed and the
-   * pending animation frame.
+   * sideways move `dx`, recent positions for the release speed, the
+   * pending animation frame and navCount when it began.
    */
   var swipe = null;
 
@@ -441,16 +453,25 @@ window.CookbookApp = true;
     return !!mode && !reduceMotion.matches;
   }
 
+  /** Give the top bar and the main column the same inline transition, transform and opacity. */
+  function stylePanels(transition, transform, opacity) {
+    pagePanels.forEach(function (panel) {
+      panel.style.transition = transition;
+      panel.style.transform = transform;
+      panel.style.opacity = opacity;
+    });
+  }
+
   /**
-   * Put the main column `x` px to the right at `opacity`: at once (`ms` 0,
-   * a drag) or as a transition of `ms`, after which `done` runs.
+   * Put the page — the top bar and the main column — `x` px to the right at
+   * `opacity`: at once (`ms` 0, a drag) or as a transition of `ms`, after
+   * which `done` runs.
    */
   function movePage(x, opacity, ms, done) {
     window.clearTimeout(pageTimer);
     document.body.classList.add('page-drag');
-    mainCol.style.transition = ms ? 'transform ' + ms + 'ms ease-out, opacity ' + ms + 'ms ease-out' : 'none';
-    mainCol.style.transform = x ? 'translateX(' + x + 'px)' : '';
-    mainCol.style.opacity = opacity === 1 ? '' : String(opacity);
+    stylePanels(ms ? 'transform ' + ms + 'ms ease-out, opacity ' + ms + 'ms ease-out' : 'none',
+      x ? 'translateX(' + x + 'px)' : '', opacity === 1 ? '' : String(opacity));
     if (done) pageTimer = window.setTimeout(done, ms + 30); // not transitionend: it never comes for a transform left unchanged
   }
 
@@ -458,10 +479,29 @@ window.CookbookApp = true;
   function restPage() {
     window.clearTimeout(pageTimer);
     pageEnter = false;
-    mainCol.style.transition = '';
-    mainCol.style.transform = '';
-    mainCol.style.opacity = '';
+    stylePanels('', '', '');
     document.body.classList.remove('page-drag');
+  }
+
+  /**
+   * history.back() for the «back» gesture `s`, unless an earlier one still
+   * waits for its page (backPending, released by the next route or popstate,
+   * or after BACK_WAIT_MS) or a navigation came in since `s` began. Returns
+   * whether it went back.
+   */
+  function goBack(s) {
+    if (backPending || s.navCount !== navCount || navDepth <= 0) return false;
+    backPending = true;
+    window.clearTimeout(backTimer);
+    backTimer = window.setTimeout(endBackWait, BACK_WAIT_MS);
+    history.back();
+    return true;
+  }
+
+  /** A navigation came, or the wait for one is over: the next «back» may go. */
+  function endBackWait() {
+    window.clearTimeout(backTimer);
+    backPending = false;
   }
 
   /** The previous page, just rendered by the router, slides and fades in from the left. */
@@ -545,11 +585,11 @@ window.CookbookApp = true;
     var done = Math.abs(speed) >= FLING_PX_MS ? sign * speed > 0 && sign * dx >= FLING_MIN_PX : sign * dx >= span;
     if (s.mode !== 'back') {
       setDrawer(s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
-    } else if (done && navDepth > 0) {
+    } else if (done && navDepth > 0 && !backPending && s.navCount === navCount) {
       movePage(window.innerWidth, 1, PAGE_MS * 0.8, function () {
         pageEnter = true;
         pageTimer = window.setTimeout(restPage, 3 * PAGE_MS); // no page came: show the current one again
-        history.back();
+        if (!goBack(s)) restPage(); // a navigation came while the page slid out: its page is on screen already
       });
     } else {
       movePage(0, 1, PAGE_MS, restPage);
@@ -562,7 +602,7 @@ window.CookbookApp = true;
     if (s.mode === 'close') {
       if (dx < 0) setDrawer(false);
     } else if (s.mode === 'back') {
-      if (dx > 0 && navDepth > 0) history.back();
+      if (dx > 0) goBack(s);
     } else if (dx > 0) {
       setDrawer(true);
     }
@@ -593,6 +633,7 @@ window.CookbookApp = true;
 
   document.addEventListener('touchstart', function (e) {
     if (document.body.classList.contains('page-drag') && !(swipe && swipe.locked)) return; // the page is still sliding
+    if (backPending) return; // the page a «back» went to has not come yet
     abandonSwipe();
     if (e.touches.length !== 1 || document.querySelector('.picker, .dialog-scrim, .update-mode')) return;
     var target = e.target;
@@ -601,7 +642,7 @@ window.CookbookApp = true;
     var x = e.touches[0].clientX;
     var mode = document.body.classList.contains('nav-open') ? 'close' : x < BACK_ZONE * window.innerWidth ? 'back' : wide.matches ? null : 'menu';
     if (!mode) return;
-    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0 };
+    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });
   }, { passive: true });
 
@@ -647,6 +688,8 @@ window.CookbookApp = true;
   }
 
   function route() {
+    navCount += 1;
+    endBackWait();
     trackDepth();
     var hash = decodeURIComponent(location.hash.replace(/^#/, '')) || '/';
     var query = '';
@@ -723,6 +766,11 @@ window.CookbookApp = true;
   }
 
   window.addEventListener('hashchange', route);
+  // A «back» that lands on an entry of the same address routes nothing, but it is a navigation all the same.
+  window.addEventListener('popstate', function () {
+    navCount += 1;
+    endBackWait();
+  });
 
   // ------------------------------------------------------------ my plans
 

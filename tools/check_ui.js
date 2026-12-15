@@ -14,7 +14,9 @@
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
  * page dragged by the «back» swipe (springing back under 30 %, sliding out
  * and the previous page sliding in past it or after a fling, the scroll left
- * to the router, the rubber band of the first page, reduced motion), the
+ * to the router, the rubber band of the first page, reduced motion; the top
+ * bar moving with the content, the menu left alone, one history.back per
+ * gesture, no listener added twice), the
  * «×» of every search field,
  * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
@@ -1225,6 +1227,7 @@ await boot();
 let backs = 0;
 window.history.back = () => {
   backs += 1;
+  window.dispatchEvent(new window.PopStateEvent('popstate', { state: null })); // the browser reports the move back
 };
 const zone = window.innerWidth / 10; // the left 10 %: «back»; from there on, the menu
 swipeOn(main, [zone - 10, 300], [zone + 150, 310]);
@@ -1389,6 +1392,87 @@ await drag(main, dragX(edge, 15, 35, 50), 16);
 await until(() => pageBacks === 2, 'history.back after a fling');
 await pageRests();
 expect(h1() === 'Все рецепты', 'a quick flick of 50 px goes back by its speed');
+
+// One «back» gesture: the top bar moves with the content as one, the menu stays out of it, history.back runs once.
+const topbarEl = doc.querySelector('.topbar');
+const panelsAt = () => [topbarEl, mainCol].map((el) => `${el.style.transform}|${el.style.opacity}|${el.style.transition}`);
+go('#/r/lasagna');
+await frame();
+let at = 5000;
+touch('touchstart', main, [edge, 300], at);
+const frames = [];
+for (const dx of [30, 70, 120, 180, 260, 340]) {
+  at += 30;
+  touch('touchmove', main, [edge + dx, 302], at);
+  await frame();
+  const [bar, col] = panelsAt();
+  frames.push({ bar, col, menu: sidebarEl.style.transform, menuDrag: doc.body.classList.contains('drawer-drag'), open: menuOpen(), drag: doc.body.classList.contains('page-drag') });
+}
+const backsBefore = pageBacks;
+touch('touchend', main, [edge + 340, 302], at + 30); // released fast and past 30 %: both rules would finish it
+touch('touchend', main, [edge + 340, 302], at + 31); // the same release reported twice
+touch('touchcancel', main, [edge + 340, 302], at + 32);
+const leavingPanels = panelsAt();
+await until(() => pageBacks > backsBefore, 'history.back of the gesture');
+const enteringPanels = panelsAt();
+await pageRests();
+await new Promise((resolve) => setTimeout(resolve, 300));
+expect(frames.every((f) => f.bar === f.col && f.col.startsWith('translateX(')) && leavingPanels[0] === leavingPanels[1] &&
+  enteringPanels[0] === enteringPanels[1] && !topbarEl.style.transform,
+  `the top bar and the content get the same transform in every frame of the drag, of the slide out and of the slide in (${frames.map((f) => f.col.split('|')[0]).join(', ')})`);
+expect(frames.every((f) => f.menu === '' && !f.menuDrag && !f.open && f.drag) && /body\.page-drag:not\(\.nav-open\) \.sidebar \{ visibility: hidden; \}/.test(css),
+  'during the «back» drag the menu is neither moved nor opened, and styles.css keeps the closed drawer hidden');
+expect(pageBacks === backsBefore + 1 && h1() === 'Все рецепты',
+  `a «back» drag released at fling speed past 30 %, with its touchend reported twice and a touchcancel after it, goes back once (${pageBacks - backsBefore})`);
+
+// After a walk through several pages no listener is added again, and a gesture still goes back once.
+const addedAgain = { touchstart: 0, touchend: 0, touchcancel: 0, hashchange: 0, popstate: 0, keydown: 0 };
+for (const target of [doc, window]) {
+  const add = target.addEventListener;
+  target.addEventListener = function (type, ...rest) {
+    if (type in addedAgain) addedAgain[type] += 1;
+    return add.call(this, type, ...rest);
+  };
+}
+for (const hash of ['#/plans', '#/planner', '#/recipes', '#/week/1', '#/basics', '#/r/lasagna', '#/recipes', '#/r/lasagna']) {
+  go(hash);
+  await frame();
+}
+await settle();
+const backsAfterWalk = pageBacks;
+await drag(main, dragX(edge, 15, 35, 50), 16);
+await until(() => pageBacks > backsAfterWalk, 'history.back after the walk');
+await pageRests();
+await new Promise((resolve) => setTimeout(resolve, 300));
+expect(Object.values(addedAgain).every((n) => n === 0) && pageBacks === backsAfterWalk + 1,
+  `after eight route renders no document or window listener was added again (${JSON.stringify(addedAgain)}) and one flick goes back once (${pageBacks - backsAfterWalk})`);
+
+// A «back» whose page is slow to come blocks the next one; a navigation while the finger is down (the browser's own «back») is not repeated.
+let slowBacks = 0;
+window.history.back = () => {
+  slowBacks += 1; // the previous page has not come yet
+};
+go('#/r/lasagna');
+await frame();
+swipeOn(main, [edge, 300], [edge + 150, 305]);
+swipeOn(main, [edge, 300], [edge + 150, 305]);
+await drag(main, dragX(edge, 15, 35, 50), 16);
+await new Promise((resolve) => setTimeout(resolve, 300));
+const blocked = slowBacks;
+window.dispatchEvent(new window.PopStateEvent('popstate', { state: null }));
+swipeOn(main, [edge, 300], [edge + 150, 305]);
+const releasedBacks = slowBacks;
+window.dispatchEvent(new window.PopStateEvent('popstate', { state: null }));
+touch('touchstart', main, [edge, 300], 9000);
+touch('touchmove', main, [edge + 150, 302], 9050);
+touch('touchmove', main, [edge + 350, 302], 9100);
+await frame();
+window.dispatchEvent(new window.PopStateEvent('popstate', { state: null })); // the browser went back while the finger was down
+touch('touchend', main, [edge + 350, 302], 9150);
+await pageRests();
+await new Promise((resolve) => setTimeout(resolve, 300));
+expect(blocked === 1 && releasedBacks === 2 && slowBacks === 2,
+  `while the page of a «back» has not come, a quick swipe and a flick do not go back again (${blocked}); once it came, the next swipe goes (${releasedBacks}); a drag during which the browser itself went back goes back no further (${slowBacks})`);
 
 await boot();
 const firstCol = doc.querySelector('.main-col');
