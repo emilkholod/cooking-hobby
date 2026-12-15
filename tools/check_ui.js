@@ -572,6 +572,20 @@ expect(/display: flex/.test(rule('.sidebar')) && /flex-direction: column/.test(r
   /min-height: 0/.test(rule('.nav')) && /flex: none/.test(rule('.sidebar-foot')) && /safe-area-inset-bottom/.test(rule('.sidebar-foot')),
   'sidebar is a flex column: the nav list scrolls, the footer stays at the bottom above the safe area');
 
+// iOS zooms in on a focused field under 16px: every rule that sizes the text of a field must end at 16px or more.
+const atLeast16 = (value) => /^max\(16px,/.test(value) || (/^([\d.]+)px$/.test(value) && parseFloat(value) >= 16) || (/^([\d.]+)rem$/.test(value) && parseFloat(value) >= 1);
+const fieldRules = [...css.matchAll(/(^|\n)([^{}\n@/][^{}]*?)\s*\{([^}]*)\}/g)]
+  .map((m) => ({ selector: m[2].trim(), body: m[3] }))
+  .filter((r) => /(^|[\s,>+~(])(input|select|textarea)\b/.test(r.selector) && !/::/.test(r.selector) && /(^|;|\s)font(-size)?\s*:/.test(r.body));
+const smallFields = fieldRules.filter((r) => {
+  const sizes = [...r.body.matchAll(/(?:^|;|\s)(font(?:-size)?)\s*:\s*([^;]+)/g)].map((d) => (d[1] === 'font' ? 'inherit' : d[2].trim().replace(/\s*\/\*.*$/, '')));
+  return !atLeast16(sizes[sizes.length - 1]);
+});
+const viewport = /<meta name="viewport" content="([^"]*)"/.exec(html)[1];
+expect(/(^|\n)input, select, textarea \{ font-size: max\(16px, 1em\); \}/.test(css) && fieldRules.length >= 2 && !smallFields.length &&
+  !/maximum-scale|user-scalable/.test(viewport),
+  `every input, select and textarea gets a font-size of at least 16px, so iOS does not zoom in on focus, and the viewport (${viewport}) leaves pinch zoom on (${fieldRules.length} rules size fields${smallFields.length ? '; under 16px: ' + smallFields.map((r) => r.selector).join(' | ') : ''})`);
+
 const allRecipes = window.COOKBOOK.recipes;
 expect(allRecipes.every((r) => r.types.length >= 1 && r.types.every((t) => window.COOKBOOK.dishTypes.some((d) => d.id === t))),
   'every recipe carries at least one known dish type');

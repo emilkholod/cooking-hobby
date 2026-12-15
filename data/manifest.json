@@ -1,9 +1,9 @@
 {
- "version": "2026-12-15-36da66",
+ "version": "2026-12-15-9ffbcf",
  "files": {
   "data/recipes.js": {
    "bytes": 392264,
-   "sha256": "caadab1d08e0c5ebad00d51d0fa163eb5158ed1a920edd95991edb05a8b4f44c"
+   "sha256": "f745d1f8f98d4176a302b7d6314df281d7c631967d364402ed6794f3d942d703"
   },
   "data/pages/basics.json": {
    "bytes": 191231,

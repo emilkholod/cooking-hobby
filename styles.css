@@ -237,6 +237,10 @@ body.page-drag:not(.nav-open) .sidebar { visibility: hidden; }
 /* A tap acts at once: no wait for a possible double-tap zoom. Pinch zoom stays. */
 a, button, input, select, textarea, label, summary { touch-action: manipulation; }
 
+/* iOS zooms the page in on a focused field whose text is under 16px (a field in a 0.95rem label would be);
+   at 16px and up it does not, and pinch zoom stays the user's — the viewport does not lock it. */
+input, select, textarea { font-size: max(16px, 1em); }
+
 .btn {
   display: inline-flex;
   align-items: center;
@@ -268,6 +272,7 @@ input[type="search"], input[type="date"], input[type="text"], select {
   background: var(--bg);
   color: var(--text);
   font: inherit;
+  font-size: max(16px, 1em); /* see the rule above: a field under 16px makes iOS zoom in on focus */
   max-width: 100%;
 }
 input[type="search"] { width: 100%; }
