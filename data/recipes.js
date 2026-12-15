@@ -1,8 +1,8 @@
 window.COOKBOOK = {
  "app": {
   "date": "2026-12-15",
-  "hash": "f6c783",
-  "version": "2026-12-15-f6c783"
+  "hash": "fbbab1",
+  "version": "2026-12-15-fbbab1"
  },
  "dishTypes": [
   {
@@ -2778,7 +2778,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "1",
    "meal": "breakfast",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "~15 мин / ~15 мин",
    "title": "Гренки с сыром — несладкие, в яйце",
@@ -2908,7 +2908,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "1",
    "meal": "breakfast",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "~10 мин / ~25 мин на плите, ~30 под давлением",
    "title": "Гречневая каша с молоком",
@@ -7283,6 +7283,68 @@ window.COOKBOOK = {
    ]
   },
   {
+   "code": "breakfast-oatmeal-milk-porridge",
+   "day": null,
+   "group": "Завтраки",
+   "id": "breakfast-oatmeal-milk-porridge",
+   "ing": [
+    {
+     "b": 90.0,
+     "c": "Хлопья овсяные",
+     "qty": "90 г (240 мл, 1 cup)",
+     "raw": "Овсяные хлопья, которые нужно варить"
+    },
+    {
+     "b": 480.0,
+     "c": "Молоко",
+     "qty": "480 мл",
+     "raw": "Молоко 2,5–3,2 %"
+    },
+    {
+     "c": "Соль",
+     "note": "щепотка",
+     "qty": "щепотка",
+     "raw": "Соль"
+    },
+    {
+     "b": 20.0,
+     "c": "Сахар",
+     "qty": "2–4 ч. л., по вкусу",
+     "raw": "Сахар"
+    },
+    {
+     "b": 0.25,
+     "c": "Корица молотая",
+     "opt": 1,
+     "qty": "¼ ч. л., по желанию",
+     "raw": "Корица"
+    },
+    {
+     "b": 5.0,
+     "c": "Масло сливочное",
+     "opt": 1,
+     "qty": "1 ч. л. (5 г), по желанию (адаптация: в источниках масла нет)",
+     "raw": "Сливочное масло"
+    },
+    {
+     "b": 150.0,
+     "c": "Бананы",
+     "qty": "1 шт.",
+     "raw": "Банан (к подаче)"
+    }
+   ],
+   "kind": "reserve",
+   "level": "1",
+   "meal": "breakfast",
+   "page": "reserve-other",
+   "portions": 2,
+   "time": "~10 мин / ~12 мин на плите, ~35 под давлением",
+   "title": "Овсяная каша на молоке",
+   "types": [
+    "porridge"
+   ]
+  },
+  {
    "code": "9b",
    "day": 9,
    "id": "day09-breakfast-kefir-oladi",
@@ -7855,7 +7917,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "1",
    "meal": "breakfast",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "~10 мин / ~35 мин (с тыквой ~45)",
    "title": "Пшённая каша на молоке, по желанию с тыквой",
@@ -8739,7 +8801,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "2",
    "meal": "breakfast",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "~20 мин / ~20 мин",
    "title": "Сладкий омлет с творогом и ягодами",
@@ -10396,7 +10458,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "1",
    "meal": "breakfast",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "~10 мин / ~12 мин",
    "title": "Тосты с хумусом и жареным яйцом",
@@ -11107,6 +11169,73 @@ window.COOKBOOK = {
    ]
   },
   {
+   "code": "focaccia-parmesan",
+   "day": null,
+   "evening": [
+    {
+     "text": "замесить тесто для фокаччи (4 складывания за 2 ч), убрать в холодильник",
+     "when": "evening"
+    }
+   ],
+   "group": "Кухни других стран",
+   "id": "focaccia-parmesan",
+   "ing": [
+    {
+     "b": 400.0,
+     "c": "Мука пшеничная",
+     "qty": "400 г",
+     "raw": "Мука пшеничная"
+    },
+    {
+     "b": 1.0,
+     "c": "Соль",
+     "qty": "1 ч. л. (6 г)",
+     "raw": "Соль"
+    },
+    {
+     "b": 1.0,
+     "c": "Дрожжи сухие быстродействующие",
+     "qty": "1 ч. л. (3 г)",
+     "raw": "Сухие быстродействующие дрожжи"
+    },
+    {
+     "b": 15.0,
+     "c": "Масло оливковое",
+     "qty": "1 ст. л. (15 мл)",
+     "raw": "Оливковое масло"
+    },
+    {
+     "b": 45.0,
+     "c": "Масло оливковое",
+     "qty": "3 ст. л. (45 мл): 1 ст. л. — смазать форму, 2 ст. л. — сверху (адаптация: у Drygast 2 ст. л. на форму, здесь 1 ст. л. и бумага на противне)",
+     "raw": "Оливковое масло"
+    },
+    {
+     "b": 40.0,
+     "c": "Пармезан",
+     "qty": "40 г",
+     "raw": "Пармезан, мелко натёртый"
+    },
+    {
+     "c": "Соль",
+     "note": "щепотка",
+     "opt": 1,
+     "qty": "щепотка, по желанию",
+     "raw": "Соль крупная"
+    }
+   ],
+   "kind": "reserve",
+   "level": "2",
+   "meal": "extra",
+   "page": "reserve-other",
+   "portions": 6,
+   "time": "~25 мин / вечером ~2 ч + ночь, в день выпечки ~1 ч 45 мин",
+   "title": "Фокачча с пармезаном",
+   "types": [
+    "baking"
+   ]
+  },
+  {
    "code": "3b",
    "day": 3,
    "id": "day03-breakfast-french-toast",
@@ -11730,7 +11859,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "1",
    "meal": "extra",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 4,
    "time": "~30 мин / ~1 ч 20 мин + замачивание",
    "title": "Хумус из нута, сваренного в мультиварке",
@@ -12875,7 +13004,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "3",
    "meal": "extra",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "~25 мин / ~45 мин с пробным фонданом (~30 без него)",
    "title": "Шоколадный фондан с жидкой серединой",
@@ -13408,7 +13537,7 @@ window.COOKBOOK = {
    "kind": "reserve",
    "level": "3",
    "meal": "breakfast",
-   "page": "reserve",
+   "page": "reserve-other",
    "portions": 2,
    "time": "утром ~10 мин / ~45 мин, с вечера ~30 мин",
    "title": "Яйца по-шотландски в курином фарше, запечённые в духовке",

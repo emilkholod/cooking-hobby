@@ -1,17 +1,21 @@
 {
- "version": "2026-12-15-f6c783",
+ "version": "2026-12-15-fbbab1",
  "files": {
   "data/recipes.js": {
-   "bytes": 392313,
-   "sha256": "cc1fbbfd79357e0ccd249296b6eea6716df4a52a7be4278f172b0981474b8458"
+   "bytes": 395796,
+   "sha256": "a49ab1049df4070de97f04e09ecca0fd5de08a072a5dc13efaecf8d99e353898"
   },
   "data/pages/basics.json": {
    "bytes": 191206,
    "sha256": "a841973f03719b2a95b1071e156ed9bf57848bcb95975182364c546ca2eeb27d"
   },
   "data/pages/reserve.json": {
-   "bytes": 404598,
-   "sha256": "97e55c21a004b3beb8e563da37b9a99503df5244b8d9e60287498d26f0eb40bd"
+   "bytes": 287481,
+   "sha256": "6e5bb65eba94544164bbe115a3cc2853e9472391433fa07f7b60e2d2a535149b"
+  },
+  "data/pages/reserve-other.json": {
+   "bytes": 150804,
+   "sha256": "2cdf0af1709b7cd4258417790a51e6760e16006bb4f176c5f47b69d492c9e33c"
   },
   "data/pages/week-1.json": {
    "bytes": 269566,

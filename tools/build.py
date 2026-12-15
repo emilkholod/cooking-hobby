@@ -93,8 +93,9 @@ BOOT_VERSION_LINE = re.compile(r"^  var APP_VERSION = '[^']*';$", re.MULTILINE)
 # 300 KB one. data/recipes.js holds what lists, search and the planner need;
 # the pre-rendered HTML of the pages sits in a few JSON chunks under
 # data/pages/, fetched when a page is opened: one per menu week (its recipe
-# pages and its prep plan), one for the pages of the reserve cards, one for
-# «Основы». data/manifest.json lists the byte length and SHA-256 of every
+# pages and its prep plan), two for the pages of the reserve cards (dinners;
+# everything else), one for «Основы». data/manifest.json lists the byte
+# length and SHA-256 of every
 # data file; boot.js and sw.js check each file against it before using or
 # caching it.
 PAGES_DIR = SITE / 'data' / 'pages'
@@ -313,8 +314,9 @@ def split_pages(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     Each recipe gets `page`, the chunk holding its {head, html, sources,
     leftoverHtml}; `docs` maps every other page (prep-<n>, basics) to its
-    chunk. A menu card goes with its week (days 0–6, 7–13, 14–20, 21–27),
-    a reserve card with the other reserve cards.
+    chunk. A menu card goes with its week (days 0–6, 7–13, 14–20, 21–27);
+    a reserve dinner goes to `reserve`, any other reserve card (breakfasts,
+    desserts, batch items) to `reserve-other`, so neither chunk grows large.
     """
     chunks: dict[str, dict[str, Any]] = {}
 
@@ -323,7 +325,7 @@ def split_pages(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
 
     for recipe in data['recipes']:
         if recipe['kind'] == 'reserve':
-            name = 'reserve'
+            name = 'reserve' if recipe['meal'] == 'dinner' else 'reserve-other'
         else:
             name = f'week-{min(4, recipe["day"] // 7 + 1)}'
         page = {key: recipe.pop(key) for key in ('head', 'html', 'sources', 'leftoverHtml') if key in recipe}

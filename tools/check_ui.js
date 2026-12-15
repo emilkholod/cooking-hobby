@@ -604,10 +604,10 @@ expect(allRecipes.every((r) => r.types.length >= 1 && r.types.every((t) => windo
   'every recipe carries at least one known dish type');
 go('#/recipes');
 const rows = main.querySelectorAll('.list a.row');
-expect(rows.length === 112, `all recipes listed (${rows.length})`);
+expect(rows.length === 114, `all recipes listed (${rows.length})`);
 expect(chipLabels(main).join(' / ') === TYPE_CHIPS, `«Все рецепты» has the dish-type chips (${chipLabels(main).join(' / ')})`);
 expect(!/Завтраки|Обеды|Ужины/.test(chipLabels(main).join()), 'no meal chips on «Все рецепты»');
-expect(chipCount(main, 'all') === 112, `chip «Все» counts 112 (${chipCount(main, 'all')})`);
+expect(chipCount(main, 'all') === 114, `chip «Все» counts 114 (${chipCount(main, 'all')})`);
 for (const type of window.COOKBOOK.dishTypes) {
   click(main.querySelector(`[data-filter="${type.id}"]`));
   const shown = rowRecipes(main);
@@ -640,10 +640,10 @@ expect(mainHits.some((r) => r.kind === 'reserve') && mainHits.some((r) => r.kind
 expect(!doc.getElementById('rc-reserve') && !main.textContent.includes('запасной план'),
   'no «из запасного плана» toggle and no reserve mark in the list');
 click(main.querySelector('[data-filter="all"]'));
-expect(main.querySelectorAll('.list a.row').length === 112, '«Все» shows every card');
+expect(main.querySelectorAll('.list a.row').length === 114, '«Все» shows every card');
 const reserveCards = allRecipes.filter((r) => r.kind === 'reserve');
 const listedReserve = rowRecipes(main).filter((r) => r.kind === 'reserve');
-expect(reserveCards.length === 27 && listedReserve.length === reserveCards.length,
+expect(reserveCards.length === 29 && listedReserve.length === reserveCards.length,
   `«Все рецепты» lists every reserve card (${listedReserve.length} of ${reserveCards.length})`);
 checkSearchClear(search, '«Все рецепты»', () => rowRecipes(main).length);
 expect(JSON.parse(window.localStorage.getItem('cookbook.ui.v1')).query === '', 'the cleared query is remembered as empty');
@@ -1820,7 +1820,7 @@ resetNet();
 net.cut['data/recipes.js'] = { keep: Math.floor(recipesBytes / 2), times: 1 };
 await boot();
 go('#/recipes');
-expect(window.CookbookBoot.status === 'ready' && main.querySelectorAll('.list a.row').length === 112 && doc.getElementById('data-status').textContent === 'Данные проверены ✓',
+expect(window.CookbookBoot.status === 'ready' && main.querySelectorAll('.list a.row').length === 114 && doc.getElementById('data-status').textContent === 'Данные проверены ✓',
   'cut once, data/recipes.js arrives whole on the retry and the site works');
 
 resetNet();
@@ -2387,7 +2387,7 @@ resetNet();
     origin.container.unregistered === 0 && (await stateOf(origin.caches)).good === 'cookbook-' + OLD,
     'the plans, the offline copy of OLD and its worker are untouched');
   go('#/recipes');
-  expect(main.querySelectorAll('.list a.row').length === 112 && !bannerShown(), 'the page goes on working on OLD, and the banner does not come back at once');
+  expect(main.querySelectorAll('.list a.row').length === 114 && !bannerShown(), 'the page goes on working on OLD, and the banner does not come back at once');
   net.log = [];
   await boot(null, plansKeptBefore, { serviceWorker: serviceWorkerContainer({ active: origin.oldWorker }), clock: fakeClock() });
   expect(window.CookbookBoot.status === 'ready' && window.CookbookBoot.version === OLD && !!byName('Сохранённая') &&

@@ -45,6 +45,7 @@
   "day28-dinner-steamed-manti": [{"when": "evening", "text": "по желанию сделать начинку для мантов"}],
   "falafel": [{"when": "evening", "text": "замочить сухой нут на 12 часов"}],
   "hummus": [{"when": "evening", "text": "замочить сухой нут"}],
+  "focaccia-parmesan": [{"when": "evening", "text": "замесить тесто для фокаччи (4 складывания за 2 ч), убрать в холодильник"}],
   "rassolnik": [{"when": "evening", "text": "замочить перловку"}],
   "coq-au-vin": [{"when": "evening", "text": "снять кожу с бёдер и замариновать курицу в вине"}],
   "breakfast-scotch-eggs": [{"when": "evening", "text": "сварить яйца, обернуть фаршем, запанировать и убрать в холодильник"}],
