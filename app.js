@@ -414,15 +414,22 @@ window.CookbookApp = true;
    * within SWIPE_MAX_MS) opens or closes the menu at once, as does a swipe
    * whose moves never reached the page.
    *
-   * The «back» swipe drags the page the same way: the top bar and the main
-   * column (not the menu, which styles.css hides meanwhile) follow the finger
-   * as one, with the same transform in the same frame, and a shadow on their
-   * left edge; released past BACK_SHARE of the screen width or after a fling
-   * they slide out to the right, history.back() renders the previous page
-   * and that page slides in from the left (PAGE_MS); otherwise the page
-   * springs back. On the first page of a visit it only gives a little
-   * (RUBBER_PX) and returns. The router scrolls the previous page exactly as
-   * on any «back»: the animation moves the panels, never the scroll position.
+   * The «back» swipe drags the page the way iOS does, over two layers. The
+   * current page — .page-view: its top bar, menu column and content — follows
+   * the finger, one transform on that one element, with a shadow on its left
+   * edge; the closed drawer is hidden meanwhile by styles.css. Under it the
+   * page one level down shows (openUnder): the copy of it the page stack
+   * kept when it was left, scrolled as it was, starting PARALLAX of the
+   * screen width to the left and reaching its place with the finger, under a
+   * dim that fades out the same way (placePages). Released past BACK_SHARE of
+   * the screen width or after a fling, the current page slides out at the
+   * finger's speed and history.back() runs; the router renders the previous
+   * page into .page-view, still off screen, and in the next frame land()
+   * puts it in place at the copy's scroll position and drops the copy — one
+   * frame, so the swap shows nothing. Released short, both layers slide back
+   * and the copy goes. With no copy (a reload forgot the stack) the layer
+   * under is an empty page. On the first page of a visit the page only gives
+   * a little (RUBBER_PX) and returns, with nothing under it.
    *
    * Which gesture a touch is gets decided once, at touchstart, by where it
    * starts; a «back» touch never moves or opens the menu. One gesture goes
@@ -439,12 +446,16 @@ window.CookbookApp = true;
   var MENU_SHARE = 0.35;
   var BACK_SHARE = 0.3;
   var RUBBER_PX = 40; // the furthest the first page of a visit gives
-  var PAGE_MS = 200;
+  var PARALLAX = 0.3; // the page under a «back» drag starts this share of the screen width to the left
+  var SETTLE_MIN_MS = 120; // a released page slides the rest of its way at the finger's speed, within these bounds…
+  var SETTLE_MAX_MS = 320;
+  var SETTLE_MIN_SPEED = 1; // …and no slower than 1000 px/s
+  var SETTLE_EASING = 'cubic-bezier(0.25, 0.8, 0.25, 1)';
   var BACK_WAIT_MS = 1000; // a history.back() whose page has not come by then no longer blocks the next one
-  var mainCol = document.querySelector('.main-col');
-  var pagePanels = [document.querySelector('.topbar'), mainCol]; // what the «back» swipe moves, as one
+  var pageView = document.querySelector('.page-view'); // what the «back» swipe moves: the whole current page
+  var under = null; // the layer under a «back» drag: { el, dim } (openUnder)
+  var landing = false; // a «back» drag has gone back and waits for the router to render the page under it
   var pageTimer = 0; // the end of the page animation under way
-  var pageEnter = false; // the next route is the page a back swipe went to: it slides in
   var navCount = 0; // navigations so far (routes and popstate): a gesture that saw one does not go back itself
   var backPending = false; // a swipe called history.back() and its page has not come yet
   var backTimer = 0;
@@ -465,34 +476,84 @@ window.CookbookApp = true;
     return !!mode && !reduceMotion.matches;
   }
 
-  /** Give the top bar and the main column the same inline transition, transform and opacity. */
-  function stylePanels(transition, transform, opacity) {
-    pagePanels.forEach(function (panel) {
-      panel.style.transition = transition;
-      panel.style.transform = transform;
-      panel.style.opacity = opacity;
-    });
+  /**
+   * Open the layer under a «back» drag: the page stack's copy of the page
+   * one level down in a box of the screen's size, scrolled as that page was
+   * left, and the dim over it; an empty page when the stack has no copy.
+   */
+  function openUnder() {
+    var el = document.createElement('div');
+    el.className = 'page-under';
+    el.setAttribute('aria-hidden', 'true');
+    el.setAttribute('inert', '');
+    var scroller = document.createElement('div');
+    scroller.className = 'page-under-scroll';
+    var dim = document.createElement('div');
+    dim.className = 'page-under-dim';
+    var kept = pageStack[navDepth - 1];
+    if (kept) scroller.appendChild(kept.view);
+    el.appendChild(scroller);
+    el.appendChild(dim);
+    document.body.appendChild(el);
+    if (kept) scroller.scrollTop = kept.scrollY;
+    under = { el: el, dim: dim, scrollY: kept ? kept.scrollY : 0 };
   }
 
   /**
-   * Put the page — the top bar and the main column — `x` px to the right at
-   * `opacity`: at once (`ms` 0, a drag) or as a transition of `ms`, after
-   * which `done` runs.
+   * Put the dragged page `x` px to the right and the layer under it (if
+   * open) where that progress puts it: PARALLAX of the screen width to the
+   * left at 0, in place once the page has gone, the dim fading out alike.
+   * At once (`ms` 0, a drag) or as a transition of `ms`, after which `done`
+   * runs.
    */
-  function movePage(x, opacity, ms, done) {
+  function placePages(x, ms, done) {
+    var w = window.innerWidth;
+    var transition = ms ? 'transform ' + ms + 'ms ' + SETTLE_EASING : 'none';
     window.clearTimeout(pageTimer);
     document.body.classList.add('page-drag');
-    stylePanels(ms ? 'transform ' + ms + 'ms ease-out, opacity ' + ms + 'ms ease-out' : 'none',
-      x ? 'translateX(' + x + 'px)' : '', opacity === 1 ? '' : String(opacity));
+    pageView.style.transition = transition;
+    pageView.style.transform = x ? 'translateX(' + x + 'px)' : '';
+    if (under) {
+      var rest = 1 - Math.min(1, Math.max(0, x / w));
+      under.el.style.transition = transition;
+      under.el.style.transform = 'translateX(' + Math.round(-PARALLAX * w * rest * 100) / 100 + 'px)';
+      under.dim.style.transition = ms ? 'opacity ' + ms + 'ms ' + SETTLE_EASING : 'none';
+      under.dim.style.opacity = String(Math.round(rest * 1000) / 1000);
+    }
     if (done) pageTimer = window.setTimeout(done, ms + 30); // not transitionend: it never comes for a transform left unchanged
   }
 
-  /** The page where it belongs, with no animation pending. */
+  /** Duration of the slide over the `px` a released page has left, at the finger's `speed` (px/ms). */
+  function settleMs(px, speed) {
+    return Math.round(Math.min(SETTLE_MAX_MS, Math.max(SETTLE_MIN_MS, px / Math.max(Math.abs(speed), SETTLE_MIN_SPEED))));
+  }
+
+  /** The page where it belongs and the layer under it gone, with no animation pending. */
   function restPage() {
     window.clearTimeout(pageTimer);
-    pageEnter = false;
-    stylePanels('', '', '');
+    landing = false;
+    pageView.style.transition = '';
+    pageView.style.transform = '';
+    if (under) under.el.parentNode.removeChild(under.el);
+    under = null;
     document.body.classList.remove('page-drag');
+  }
+
+  /**
+   * The router has rendered the page a «back» drag went to into the page
+   * view, which still stands off screen over the copy of that page: in the
+   * next frame — after the parts of it that wait for a loaded page chunk
+   * have filled in — scroll it to where the copy shows it and put it in
+   * place of the copy, so both change in one frame.
+   */
+  function land() {
+    var scrollY = under ? under.scrollY : 0;
+    landing = false;
+    window.clearTimeout(pageTimer);
+    window.requestAnimationFrame(function () {
+      window.scrollTo(0, scrollY);
+      restPage();
+    });
   }
 
   /**
@@ -516,14 +577,6 @@ window.CookbookApp = true;
     backPending = false;
   }
 
-  /** The previous page, just rendered by the router, slides and fades in from the left. */
-  function slidePageIn() {
-    pageEnter = false;
-    movePage(-RUBBER_PX, 0, 0);
-    mainCol.getBoundingClientRect(); // lay the start out, so the transition runs from it
-    movePage(0, 1, PAGE_MS, restPage);
-  }
-
   /** Width of the drawer, also when the page has not laid it out (a test page). */
   function drawerWidth() {
     return sidebar.getBoundingClientRect().width || Math.min(window.innerWidth * 0.8, 300);
@@ -533,7 +586,12 @@ window.CookbookApp = true;
   function paintDrag(s) {
     if (s.mode === 'back') {
       var dx = Math.max(0, s.dx);
-      movePage(navDepth > 0 ? dx : RUBBER_PX * dx / (dx + 3 * RUBBER_PX), 1, 0);
+      if (navDepth <= 0) {
+        placePages(RUBBER_PX * dx / (dx + 3 * RUBBER_PX), 0);
+        return;
+      }
+      if (!under) openUnder();
+      placePages(Math.min(dx, window.innerWidth), 0);
       return;
     }
     var w = drawerWidth();
@@ -598,13 +656,15 @@ window.CookbookApp = true;
     if (s.mode !== 'back') {
       setDrawer(s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
     } else if (done && navDepth > 0 && !backPending && s.navCount === navCount) {
-      movePage(window.innerWidth, 1, PAGE_MS * 0.8, function () {
-        pageEnter = true;
-        pageTimer = window.setTimeout(restPage, 3 * PAGE_MS); // no page came: show the current one again
+      var w = window.innerWidth;
+      if (!under) openUnder();
+      placePages(w, settleMs(w - Math.max(0, dx), speed), function () {
+        landing = true;
+        pageTimer = window.setTimeout(restPage, BACK_WAIT_MS); // no page came: show the current one again
         if (!goBack(s)) restPage(); // a navigation came while the page slid out: its page is on screen already
       });
     } else {
-      movePage(0, 1, PAGE_MS, restPage);
+      placePages(0, settleMs(Math.max(0, dx), speed), restPage);
     }
   }
 
@@ -637,14 +697,19 @@ window.CookbookApp = true;
     return false;
   }
 
-  /** Forget the current touch; a drag still under way returns to where it started. */
+  /**
+   * Forget the current touch; a drag still under way returns to where it
+   * started — the page at once, with no slide: a «back» drag is abandoned
+   * when the system took the touch over (touchcancel), and its own animation
+   * must not run beside the system's.
+   */
   function abandonSwipe() {
     var s = swipe;
     swipe = null;
     stopDragMoves();
     if (s && s.locked) {
       if (s.frame) window.cancelAnimationFrame(s.frame);
-      if (s.mode === 'back') movePage(0, 1, PAGE_MS, restPage);
+      if (s.mode === 'back') restPage();
       else setDrawer(s.mode === 'close');
     }
   }
@@ -737,10 +802,39 @@ window.CookbookApp = true;
     location.replace(hash);
   }
 
+  /*
+   * The page stack under the «back» swipe: a still copy of each page of the
+   * site behind the current one, by depth, with how far it was scrolled —
+   * its .page-view as it looked when a new page took its place. The copy
+   * keeps no ids and no field names, so it neither answers getElementById
+   * nor joins a radio group of the live page. Only the last STACK_MAX levels
+   * are kept; going back to a page drops the copies from its depth on, as
+   * those pages are no longer behind it.
+   */
+  var STACK_MAX = 5;
+  var pageStack = [];
+
+  /** Keep a copy of the page on screen, about to be left for a deeper one, as the page of `depth`. */
+  function keepPage(depth) {
+    var view = pageView.cloneNode(true);
+    view.removeAttribute('style'); // a navigation that came during a drag
+    view.querySelector('.sidebar').removeAttribute('style');
+    Array.prototype.forEach.call(view.querySelectorAll('[id], [name]'), function (el) {
+      el.removeAttribute('id');
+      el.removeAttribute('name');
+    });
+    pageStack[depth] = { view: view, scrollY: window.scrollY };
+    pageStack.length = depth + 1;
+    if (depth >= STACK_MAX) pageStack[depth - STACK_MAX] = undefined;
+  }
+
   function route() {
     navCount += 1;
     endBackWait();
+    var leftDepth = navDepth;
     trackDepth();
+    if (navDepth > leftDepth && leftDepth >= 0) keepPage(leftDepth);
+    else pageStack.length = Math.max(navDepth, 0);
     var hash = decodeURIComponent(location.hash.replace(/^#/, '')) || '/';
     var query = '';
     var q = hash.indexOf('?');
@@ -812,14 +906,19 @@ window.CookbookApp = true;
     } else if (!main.querySelector('.day.today')) {
       window.scrollTo(0, 0);
     }
-    if (pageEnter) slidePageIn();
+    if (landing) land();
   }
 
   window.addEventListener('hashchange', route);
   // A «back» that lands on an entry of the same address routes nothing, but it is a navigation all the same.
-  window.addEventListener('popstate', function () {
+  window.addEventListener('popstate', function (e) {
     navCount += 1;
     endBackWait();
+    if (e.hasUAVisualTransition) {
+      // The system's own swipe went back and animated it (Safari 18+ tells): nothing of the site's may slide over it.
+      abandonSwipe();
+      restPage();
+    }
   });
 
   // ------------------------------------------------------------ my plans

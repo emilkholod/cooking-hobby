@@ -16,6 +16,7 @@
   --topbar-h: 52px;
   --sidebar-w: 240px;
   --safe-left: env(safe-area-inset-left, 0px); /* read by app.js: the «back» swipe zone starts past it */
+  --under-dim: rgba(0, 0, 0, 0.1); /* over the page under a «back» drag, fading out as it comes in */
   color-scheme: light dark;
 }
 
@@ -32,6 +33,7 @@
     --warn: #f0b860;
     --warn-soft: #3a2e1a;
     --today: #33301c;
+    --under-dim: rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -124,12 +126,18 @@ body.drawer-drag .sidebar { transition: none; box-shadow: 0 0 24px rgba(0, 0, 0,
 @media (prefers-reduced-motion: reduce) {
   .sidebar { transition: none; }
 }
-/* The back swipe moves the top bar and the main column as one (the same inline transform, app.js): a shadow on
-   their left edge, nothing sticks out to the right (clip keeps the top bar sticky), and the closed drawer —
-   still sliding shut after a tap in the menu — stays out of sight. */
-body.page-drag .page { overflow-x: clip; }
-body.page-drag .topbar, body.page-drag .main-col { background: var(--bg); box-shadow: -8px 0 18px rgba(0, 0, 0, 0.14); will-change: transform; }
+/* The «back» swipe (app.js) drags the page view — top bar, menu column and content — by one inline transform on
+   that one element, over .page-under, the copy of the page one level down, which has the only other transform.
+   The page view covers the screen and casts a shadow on its left edge, nothing of it sticks out to the right
+   (clip keeps the top bar sticky), and the closed drawer, here a fixed child of a moving element, stays out of
+   sight — as does the drawer of the copy. */
+body.page-drag .page { position: relative; z-index: 1; overflow-x: clip; }
+body.page-drag .page > .page-view { min-height: 100vh; background: var(--bg); box-shadow: -6px 0 20px rgba(0, 0, 0, 0.16); will-change: transform; }
 body.page-drag:not(.nav-open) .sidebar { visibility: hidden; }
+/* The copy is scrolled inside a box of the screen's size, so its top bar sticks to the top as on the page. */
+.page-under { position: fixed; inset: 0; z-index: 0; overflow: hidden; background: var(--bg); pointer-events: none; will-change: transform; }
+.page-under-scroll { position: absolute; inset: 0; overflow: hidden; }
+.page-under-dim { position: absolute; inset: 0; background: var(--under-dim); }
 
 /* Overlays only catch taps and stay transparent: Safari tints its bottom toolbar
    with the colour at the screen edge, and a dimming layer turns it grey. */

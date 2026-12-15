@@ -13,11 +13,15 @@
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
  * «back» strip claimed from the system's own swipe (its touchstart cancelled
- * only with a page behind, a tap there still clicking), the page dragged by the «back» swipe (springing back under 30 %, sliding out
- * and the previous page sliding in past it or after a fling, the scroll left
- * to the router, the rubber band of the first page, reduced motion; the top
- * bar moving with the content, the menu left alone, one history.back per
- * gesture, no listener added twice), the
+ * only with a page behind, a tap there still clicking), the page dragged
+ * by the «back» swipe over the kept copy of the previous page (one
+ * transformed element per layer, none nested; the copy's parallax and dim at
+ * 0, 50 and 100 %; springing back under 30 % and dropping the copy; past it
+ * or after a fling one history.back, the page rendered under cover of the
+ * copy and swapped in the next frame at the copy's scroll; the menu
+ * untouched throughout; the system taking the touch over; an empty layer
+ * after a reload; the rubber band of the first page, reduced motion; no
+ * listener added twice), the
  * «×» of every search field,
  * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
@@ -327,7 +331,8 @@ async function settle() {
  * crypto.subtle away, as on a page that is not a secure context.
  * `options.serviceWorker` becomes navigator.serviceWorker (see
  * serviceWorkerContainer), `options.session` is written to sessionStorage as
- * stored strings (the tab a reload keeps), `options.reducedMotion` makes the
+ * stored strings (the tab a reload keeps), `options.history` ({ hash, state })
+ * becomes the page's history entry (a reload deep in a visit), `options.reducedMotion` makes the
  * page prefer reduced motion, `options.offline` starts the page
  * with navigator.onLine false, `options.clock` gives the page the timers of
  * fakeClock, `options.idle === 'manual'` holds the page's background jobs
@@ -377,6 +382,7 @@ async function boot(seed, raw, options = {}) {
       Object.defineProperty(w, 'crypto', { configurable: true, value: crypto });
       for (const [key, value] of Object.entries(raw || {})) w.localStorage.setItem(key, value);
       for (const [key, value] of Object.entries(options.session || {})) w.sessionStorage.setItem(key, value);
+      if (options.history) w.history.replaceState(options.history.state, '', options.history.hash);
       if (options.serviceWorker) Object.defineProperty(w.navigator, 'serviceWorker', { configurable: true, value: options.serviceWorker });
       if (options.offline) Object.defineProperty(w.navigator, 'onLine', { configurable: true, get: () => false });
       if (options.clock) {
@@ -1420,79 +1426,136 @@ expect(tappedMenu && tappedHash === firstRow.getAttribute('href') && window.loca
 
 // ------------------------------------------------------------ the page follows a «back» swipe
 await boot();
-const mainCol = doc.querySelector('.main-col');
-const pageAt = () => `${mainCol.style.transform || 'none'} ${mainCol.style.opacity || '1'} ${doc.body.classList.contains('page-drag')}`;
-const pageRests = () => until(() => !doc.body.classList.contains('page-drag') && !mainCol.style.transform && !mainCol.style.opacity, 'the page at rest');
+let pageView = doc.querySelector('.page-view');
+let pageSidebar = doc.getElementById('sidebar');
+const W = window.innerWidth;
+const underEl = () => doc.querySelector('.page-under');
+const dimOf = (under) => under && under.querySelector('.page-under-dim').style.opacity;
+/** Where the layer under the drag stands with the page `x` px to the right: 30 % of the width to the left at 0, in place at W. */
+const parallaxAt = (x) => `translateX(${Math.round(-0.3 * W * (1 - x / W) * 100) / 100}px)`;
+/** Every element with a transform of its own (the site sets them inline), and whether one of them sits inside another. */
+const transformed = () => {
+  const els = [...doc.querySelectorAll('*')].filter((el) => el.style.transform);
+  return { els, nested: els.some((a) => els.some((b) => a !== b && a.contains(b))) };
+};
+/** The menu as the eye sees it: the sidebar's class and inline style, and the menu classes of body. */
+const menuState = () => `${pageSidebar.className}|${pageSidebar.style.cssText}|${menuOpen()}|${doc.body.classList.contains('drawer-drag')}`;
+const pageRests = () => until(() => !doc.body.classList.contains('page-drag') && !pageView.style.transform && !underEl(), 'the page at rest');
 let pageBacks = 0;
 let scrolls = [];
 window.scrollTo = (...args) => scrolls.push(args.join(','));
+let realBack = window.history.back.bind(window.history);
+let atBack = null; // the layers at the moment history.back() is called
 window.history.back = () => {
   pageBacks += 1;
-  go('#/recipes'); // the entry before #/r/lasagna, as the browser would
+  const under = underEl();
+  atBack = { view: pageView.style.transform, under: under && under.style.transform, dim: dimOf(under), menu: menuState() };
+  realBack(); // the browser goes back on a later task: popstate, then hashchange
 };
 go('#/recipes');
 await frame();
+window.scrollY = 640; // «Все рецепты» is left scrolled down
 go('#/r/lasagna');
 await frame();
+window.scrollY = 0;
 const edge = 8; // well inside the «back» strip
-let midPage = '';
+const menuBefore = menuState();
+let midPage = {};
 preventedMove = await drag(main, dragX(edge, 100, 200), 100, () => {
-  midPage = pageAt();
+  const under = underEl();
+  midPage = {
+    ...transformed(),
+    view: pageView.style.transform,
+    under: under && under.style.transform,
+    dim: dimOf(under),
+    title: under && under.querySelector('.topbar-title').textContent,
+    h1: under && under.querySelector('h1').textContent,
+    ids: under ? under.querySelectorAll('[id]').length : -1,
+    scrollTop: under && under.querySelector('.page-under-scroll').scrollTop,
+    live: h1(),
+    menu: menuState(),
+  };
 });
-expect(midPage === 'translateX(200px) 1 true' && preventedMove && sidebarEl.style.transform === '',
-  `the page follows a slow drag right from the left edge with a shadow (page-drag), the menu stays put, the page does not scroll (${midPage})`);
+const springing = `${pageView.style.transform || 'none'} ${underEl() && underEl().style.transform} ${dimOf(underEl())}`;
 await pageRests();
-expect(pageBacks === 0 && h1() === titleOf('lasagna'), `released at 200 px (under 30 % of ${window.innerWidth}) without speed, the page springs back and stays`);
+expect(midPage.els.length === 2 && midPage.els[0] === pageView && midPage.els[1].className === 'page-under' && !midPage.nested &&
+  midPage.view === 'translateX(200px)' && preventedMove,
+  `during the drag exactly two elements are transformed, none inside the other: the page view (top bar, menu column, content) at the finger and the layer under it (${midPage.els.map((el) => el.className).join(', ')}: ${midPage.view})`);
+expect(midPage.title === 'Все рецепты' && midPage.h1 === 'Все рецепты' && midPage.ids === 0 && midPage.scrollTop === 640 && midPage.live === titleOf('lasagna'),
+  `the layer under the drag is the kept copy of the previous page, scrolled where it was left, without ids; the live page is untouched (${midPage.title}, ${midPage.scrollTop} px)`);
+expect(midPage.under === parallaxAt(200) && midPage.dim === String(Math.round((1 - 200 / W) * 1000) / 1000) && midPage.menu === menuBefore,
+  `the copy follows by parallax (${midPage.under}) under a dim fading with the progress (${midPage.dim}); the menu is neither moved nor opened`);
+expect(springing === `none ${parallaxAt(0)} 1` && !underEl() && pageBacks === 0 && h1() === titleOf('lasagna') && menuState() === menuBefore,
+  `released at 200 px (under 30 % of ${W}) without speed, the page slides back over the copy returning to 30 % left (${springing}), then the copy goes and the page stays`);
+
+// Parallax and dim at 0, 50 and 100 % of the way.
+let at = 5000;
+touch('touchstart', main, [edge, 300], at);
+const progress = {};
+for (const dx of [20, W / 2, 0]) {
+  at += 200;
+  touch('touchmove', main, [edge + dx, 302], at);
+  await frame();
+  progress[dx] = `${underEl().style.transform} ${dimOf(underEl())} ${pageView.style.transform || 'none'}`;
+}
+touch('touchend', main, [edge, 302], at + 200);
+await pageRests();
 scrolls = [];
-await drag(main, dragX(edge, 150, 350), 100, () => {
-  midPage = pageAt();
-});
-const leaving = pageAt();
-await until(() => pageBacks === 1, 'history.back after the page slid out');
-const entering = `${pageAt()} ${mainCol.style.transition}`;
+const backsBefore = pageBacks;
+let atRender = null; // the layers right after the router rendered the page gone back to, before any frame
+const onRender = () => {
+  atRender = { view: pageView.style.transform, under: !!underEl(), h1: h1(), menu: menuState() };
+};
+window.addEventListener('hashchange', onRender); // after the site's own listener: right after its render
+await drag(main, dragX(edge, 150, 350), 100);
+await until(() => atRender, 'the previous page rendered');
 await pageRests();
-expect(midPage === 'translateX(350px) 1 true' && leaving === `translateX(${window.innerWidth}px) 1 true` &&
-  entering === 'none 1 true transform 200ms ease-out, opacity 200ms ease-out' && mainCol.style.transition === '' && h1() === 'Все рецепты',
-  `released past 30 %, the page slides out to the right, history.back renders the previous page and it slides and fades in to rest (${leaving} → ${entering})`);
-expect(scrolls.length > 0 && scrolls.every((s) => s === '0,0'), `the previous page is scrolled by the router alone, as on any «back» (scrollTo calls: ${scrolls.join(' | ')})`);
+await frame();
+window.removeEventListener('hashchange', onRender);
+expect(progress[W / 2] === `${parallaxAt(W / 2)} 0.5 translateX(${W / 2}px)` && progress[0] === `${parallaxAt(0)} 1 none` &&
+  atBack.under === 'translateX(0px)' && atBack.dim === '0' && atBack.view === `translateX(${W}px)`,
+  `the copy under the page stands at 30 % left at 0 % (${progress[0]}), half that at 50 % (${progress[W / 2]}), in place with no dim once the page has slid out (${atBack.under} ${atBack.dim})`);
+expect(pageBacks === backsBefore + 1 && atRender.h1 === 'Все рецепты' && atRender.under && atRender.view === `translateX(${W}px)` &&
+  h1() === 'Все рецепты' && !underEl() && !pageView.style.transform && scrolls[scrolls.length - 1] === '0,640',
+  `released past 30 %, history.back runs once; the router renders the previous page while the copy still covers the screen, and in the next frame it takes the copy's place at its scroll (scrollTo: ${scrolls.join(' | ')})`);
+expect(atBack.menu === menuBefore && atRender.menu === menuBefore && menuState() === menuBefore,
+  `the menu stays as it was through the slide, the render and after it: no class or transform of the sidebar changes (${menuState()})`);
 go('#/r/lasagna');
 await frame();
 await drag(main, dragX(edge, 15, 35, 50), 16);
-await until(() => pageBacks === 2, 'history.back after a fling');
+await until(() => pageBacks === backsBefore + 2, 'history.back after a fling');
 await pageRests();
 expect(h1() === 'Все рецепты', 'a quick flick of 50 px goes back by its speed');
 
-// One «back» gesture: the top bar moves with the content as one, the menu stays out of it, history.back runs once.
+// One «back» gesture: every frame moves one element per layer, the top bar inside the page's, the menu stays out of it, history.back runs once.
 const topbarEl = doc.querySelector('.topbar');
-const panelsAt = () => [topbarEl, mainCol].map((el) => `${el.style.transform}|${el.style.opacity}|${el.style.transition}`);
 go('#/r/lasagna');
 await frame();
-let at = 5000;
+at = 5000;
 touch('touchstart', main, [edge, 300], at);
 const frames = [];
 for (const dx of [30, 70, 120, 180, 260, 340]) {
   at += 30;
   touch('touchmove', main, [edge + dx, 302], at);
   await frame();
-  const [bar, col] = panelsAt();
-  frames.push({ bar, col, menu: sidebarEl.style.transform, menuDrag: doc.body.classList.contains('drawer-drag'), open: menuOpen(), drag: doc.body.classList.contains('page-drag') });
+  const { els, nested } = transformed();
+  frames.push({ moved: els.map((el) => el.className).join(','), nested, view: pageView.style.transform, menu: menuState(), drag: doc.body.classList.contains('page-drag') });
 }
-const backsBefore = pageBacks;
+const backsOne = pageBacks;
 touch('touchend', main, [edge + 340, 302], at + 30); // released fast and past 30 %: both rules would finish it
 touch('touchend', main, [edge + 340, 302], at + 31); // the same release reported twice
 touch('touchcancel', main, [edge + 340, 302], at + 32);
-const leavingPanels = panelsAt();
-await until(() => pageBacks > backsBefore, 'history.back of the gesture');
-const enteringPanels = panelsAt();
+const sliding = transformed();
+await until(() => pageBacks > backsOne, 'history.back of the gesture');
 await pageRests();
 await new Promise((resolve) => setTimeout(resolve, 300));
-expect(frames.every((f) => f.bar === f.col && f.col.startsWith('translateX(')) && leavingPanels[0] === leavingPanels[1] &&
-  enteringPanels[0] === enteringPanels[1] && !topbarEl.style.transform,
-  `the top bar and the content get the same transform in every frame of the drag, of the slide out and of the slide in (${frames.map((f) => f.col.split('|')[0]).join(', ')})`);
-expect(frames.every((f) => f.menu === '' && !f.menuDrag && !f.open && f.drag) && /body\.page-drag:not\(\.nav-open\) \.sidebar \{ visibility: hidden; \}/.test(css),
-  'during the «back» drag the menu is neither moved nor opened, and styles.css keeps the closed drawer hidden');
-expect(pageBacks === backsBefore + 1 && h1() === 'Все рецепты',
-  `a «back» drag released at fling speed past 30 %, with its touchend reported twice and a touchcancel after it, goes back once (${pageBacks - backsBefore})`);
+expect(frames.every((f) => f.moved === 'page-view,page-under' && !f.nested && f.view.startsWith('translateX(')) && sliding.els.length === 2 && !sliding.nested &&
+  pageView.contains(topbarEl) && !topbarEl.style.transform,
+  `in every frame of the drag and of the slide out exactly the page view and the layer under it move, neither inside the other; the top bar moves inside the page view (${frames.map((f) => f.view).join(', ')})`);
+expect(frames.every((f) => f.menu === menuBefore && f.drag) && /body\.page-drag:not\(\.nav-open\) \.sidebar \{ visibility: hidden; \}/.test(css),
+  'during the «back» drag the menu is neither moved nor opened, and styles.css keeps the closed drawer — of the page and of the copy — hidden');
+expect(pageBacks === backsOne + 1 && h1() === 'Все рецепты',
+  `a «back» drag released at fling speed past 30 %, with its touchend reported twice and a touchcancel after it, goes back once (${pageBacks - backsOne})`);
 
 // After a walk through several pages no listener is added again, and a gesture still goes back once.
 const addedAgain = { touchstart: 0, touchend: 0, touchcancel: 0, hashchange: 0, popstate: 0, keydown: 0 };
@@ -1543,22 +1606,63 @@ await new Promise((resolve) => setTimeout(resolve, 300));
 expect(blocked === 1 && releasedBacks === 2 && slowBacks === 2,
   `while the page of a «back» has not come, a quick swipe and a flick do not go back again (${blocked}); once it came, the next swipe goes (${releasedBacks}); a drag during which the browser itself went back goes back no further (${slowBacks})`);
 
+// The system takes a drag over: its touchcancel, or its own animated «back» (popstate with hasUAVisualTransition), drops ours at once.
+const taken = [];
+for (const takeOver of [
+  () => touch('touchcancel', main, [edge + 200, 302], 9300),
+  () => {
+    const e = new window.PopStateEvent('popstate', { state: null });
+    Object.defineProperty(e, 'hasUAVisualTransition', { value: true });
+    window.dispatchEvent(e);
+  },
+]) {
+  touch('touchstart', main, [edge, 300], 9200);
+  touch('touchmove', main, [edge + 200, 302], 9250);
+  await frame();
+  const before = !!underEl() && !!pageView.style.transform;
+  takeOver();
+  taken.push(`${before}>${!!underEl()}/${pageView.style.transform || 'none'}/${pageView.style.transition || 'none'}/${doc.body.classList.contains('page-drag')}`);
+  touch('touchend', main, [edge + 200, 302], 9400);
+  await new Promise((resolve) => setTimeout(resolve, 50));
+}
+expect(slowBacks === 2 && taken.every((t) => t === 'true>false/none/none/false'),
+  `a drag the system takes over — by touchcancel, or by going back with its own animation — returns at once, with no slide of its own and no «back» (${taken.join(' | ')})`);
+
+// A reload forgets the kept copies: the layer under the drag is an empty page; when no page comes after history.back, the current one returns.
+await boot({}, null, { history: { hash: '#/r/lasagna', state: { depth: 1 } } });
+pageView = doc.querySelector('.page-view');
+let reloadBacks = 0;
+window.history.back = () => {
+  reloadBacks += 1; // the entry before the reload is another site's page here: nothing of ours comes
+};
+midPage = {};
+await drag(main, dragX(edge, 100, 200), 100, () => {
+  midPage = { under: !!underEl(), copy: !!(underEl() && underEl().querySelector('.page-view')) };
+});
+await pageRests();
+await drag(main, dragX(edge, 200, 400), 100);
+await until(() => reloadBacks === 1, 'history.back after a reload');
+const waiting = `${!!underEl()} ${pageView.style.transform}`;
+await pageRests();
+expect(midPage.under && !midPage.copy && waiting === `true translateX(${W}px)` && h1() === titleOf('lasagna'),
+  `after a reload deep in a visit the layer under the drag is an empty page (${JSON.stringify(midPage)}); released past 30 % it goes back, and with no page coming the current one returns (${waiting})`);
+
 await boot();
-const firstCol = doc.querySelector('.main-col');
+const firstView = doc.querySelector('.page-view');
 let firstBacks = 0;
 window.history.back = () => {
   firstBacks += 1;
 };
 midPage = '';
 await drag(doc.getElementById('main'), dragX(edge, 100, 200), 100, () => {
-  midPage = firstCol.style.transform;
+  midPage = firstView.style.transform + (doc.querySelector('.page-under') ? ' under' : '');
 });
-const rubber = +(/translateX\(([\d.]+)px\)/.exec(midPage) || [0, 0])[1];
-await until(() => !doc.body.classList.contains('page-drag') && !firstCol.style.transform, 'the first page at rest');
+const rubber = +(/translateX\(([\d.]+)px\)$/.exec(midPage) || [0, 0])[1];
+await until(() => !doc.body.classList.contains('page-drag') && !firstView.style.transform, 'the first page at rest');
 await drag(doc.getElementById('main'), dragX(edge, 15, 35, 50), 16);
-await until(() => !doc.body.classList.contains('page-drag') && !firstCol.style.transform, 'the first page at rest after a flick');
+await until(() => !doc.body.classList.contains('page-drag') && !firstView.style.transform, 'the first page at rest after a flick');
 expect(rubber > 0 && rubber <= 40 && firstBacks === 0,
-  `on the first page of a visit a drag of 200 px moves the page only ${Math.round(rubber)} px and it returns; neither it nor a flick goes back`);
+  `on the first page of a visit a drag of 200 px moves the page only ${Math.round(rubber)} px, with nothing under it, and it returns; neither it nor a flick goes back (${midPage})`);
 
 await boot({}, null, { reducedMotion: true });
 let calmBacks = 0;
@@ -1569,9 +1673,9 @@ go('#/recipes');
 await frame();
 midPage = '';
 preventedMove = await drag(doc.getElementById('main'), dragX(edge, 60, 120), 50, () => {
-  midPage = doc.querySelector('.main-col').style.transform + doc.body.classList.contains('page-drag');
+  midPage = doc.querySelector('.page-view').style.transform + doc.body.classList.contains('page-drag') + !!doc.querySelector('.page-under');
 });
-expect(calmBacks === 1 && midPage === 'false' && !preventedMove, 'reduced motion: the page does not move, a quick swipe right from the left edge goes back at once');
+expect(calmBacks === 1 && midPage === 'falsefalse' && !preventedMove, 'reduced motion: the page does not move and nothing opens under it, a quick swipe right from the left edge goes back at once');
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');

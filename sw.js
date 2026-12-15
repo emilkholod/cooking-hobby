@@ -29,28 +29,28 @@
  * site works under a GitHub Pages sub-path. CACHE is written by build.py as
  * cookbook-<site version>, so any change of the site changes this file.
  */
-var CACHE = 'cookbook-2026-12-15-5d90b4';
+var CACHE = 'cookbook-2026-12-15-fc6ad4';
 var FILES = {
-  "./": {"bytes": 3441, "sha256": "b8c7ca5b7712f33e4f13b6315cc6d5485b97f855a2ee8be825e15371a2b8c1ee"},
-  "app.js": {"bytes": 98200, "sha256": "7b6bae9c98992a8390a765ba22a962969b6e3dd8f0ee2ef252dd1ea1b8e3cf09"},
-  "boot.js": {"bytes": 42009, "sha256": "c0ea0c612b00fe0b961f69d6e170ceac92b9c035d388f77e0a038e26c09df31b"},
-  "data/manifest.json": {"bytes": 990, "sha256": "86f46b6a45a07da509047fb4c1c558c9b4890f1d8362347dc5dc7ba2490b5c85"},
+  "./": {"bytes": 3476, "sha256": "78b4aa9918771a8467627aa97a321d00d4fd0538dc1465c8ee935880a4221092"},
+  "app.js": {"bytes": 102882, "sha256": "9e5664a810985b252895d7fa0c521e157b34a4479268a4ccc6c859520d38f21d"},
+  "boot.js": {"bytes": 42009, "sha256": "324a813b331f9463dea798a513d44b87b77063993a1a89d10b211d330f614e88"},
+  "data/manifest.json": {"bytes": 990, "sha256": "cb541111f744a03320b7edf85baa3a8e58527b225e0077f1ede2e58775760c4c"},
   "data/pages/basics.json": {"bytes": 191231, "sha256": "c504b24edc49d3f6ab82ba1bfb9c6d2bce63992a82393c302e1dd0e465404d07"},
   "data/pages/reserve.json": {"bytes": 418813, "sha256": "1bd0df526195fe7485300c8bb4baf2a573f7721f4644fe03145dcb224c2879bd"},
   "data/pages/week-1.json": {"bytes": 269566, "sha256": "8424dd0310fcf78d1a0cef89129e4a0ee0468ba2c8053ffc3164a396b57d260a"},
   "data/pages/week-2.json": {"bytes": 291150, "sha256": "fc999dcf0ba0263342c2b9053427fb0822c2fd22eded58a2cd48720b592f9190"},
   "data/pages/week-3.json": {"bytes": 333779, "sha256": "b63039b61900003501b971d1240676dc2fb66a9cb9c7added7b81c6194ade398"},
   "data/pages/week-4.json": {"bytes": 402881, "sha256": "5815d3ceb789fb8ebd3ec7c2708a9d2c7f632581a229e01a69f401b7abec2efe"},
-  "data/recipes.js": {"bytes": 392264, "sha256": "7b38ce04d161085ad177facdb4640ebfe94fb77460046511839404b67d14684e"},
+  "data/recipes.js": {"bytes": 392264, "sha256": "65699fabf6ae058165a2e8fe5036279fb1ed7bc518d5a64f6fff50f577983434"},
   "icons/apple-touch-icon.png": {"bytes": 960, "sha256": "008b38ad10d325a7c7050658480fc3fb3314c00dfb75d8c7da357131efc0938f"},
   "icons/icon-192.png": {"bytes": 1054, "sha256": "faec388444026120c9c4d298ba00cfb60c3b7d0e637d22c78e307f4f6f9b571d"},
   "icons/icon-512.png": {"bytes": 3815, "sha256": "363a2fc947a938820a7832f3f6b7045eea9243927d4301a255430ea7676d4807"},
   "icons/icon.svg": {"bytes": 565, "sha256": "dd2a5818896d993e37933aebdef46bc3801f8ad2e65964e484001a3354c2ffc6"},
-  "index.html": {"bytes": 3441, "sha256": "b8c7ca5b7712f33e4f13b6315cc6d5485b97f855a2ee8be825e15371a2b8c1ee"},
+  "index.html": {"bytes": 3476, "sha256": "78b4aa9918771a8467627aa97a321d00d4fd0538dc1465c8ee935880a4221092"},
   "manifest.webmanifest": {"bytes": 607, "sha256": "c5821749b95c2251182ddc5a87faf3e480fc15860dac41f8172c06922f13cb99"},
   "planner-core.js": {"bytes": 24632, "sha256": "1374bc977b9bcafa7f05d7b93152c22fc8ad8c80232c384b6a0cb5b4ae7e7151"},
   "storage-core.js": {"bytes": 15814, "sha256": "0264507cd61daa2a6a452b1c2352fd1f8715e550ca8ffd5698558201e11461e8"},
-  "styles.css": {"bytes": 20227, "sha256": "d5212118d9144d5803ab8646837e74af8847a7b1bd38071f11b5580abc3b69bf"}
+  "styles.css": {"bytes": 21013, "sha256": "52d44c20ace76a42cdfa45d008e11ad7db0e972bc269cf6dbb67904a268d0aa8"}
 };
 var VERSION = CACHE.slice('cookbook-'.length);
 var STAGING = CACHE + ':staging'; // files of this release while install verifies them
