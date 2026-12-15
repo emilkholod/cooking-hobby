@@ -29,19 +29,19 @@
  * site works under a GitHub Pages sub-path. CACHE is written by build.py as
  * cookbook-<site version>, so any change of the site changes this file.
  */
-var CACHE = 'cookbook-2026-12-15-ebe641';
+var CACHE = 'cookbook-2026-12-15-f6c783';
 var FILES = {
   "./": {"bytes": 3390, "sha256": "8804f7b389d7c6373b24770706c8843711b265e3e2bca49bef9b9f857c43820b"},
   "app.js": {"bytes": 103971, "sha256": "86ad32aaba030a34066d66aa82031285e12ba803f54f0db51a0c18abf9d20bc5"},
-  "boot.js": {"bytes": 41978, "sha256": "086c82bbca705a339feb56ebaf7157f86b6037be57dec8c3eff744d1555f7cf5"},
-  "data/manifest.json": {"bytes": 990, "sha256": "979dae12de94477f0eef9ecbb4ace09ea41c9db47ee35648295367751341ba9a"},
-  "data/pages/basics.json": {"bytes": 191231, "sha256": "c504b24edc49d3f6ab82ba1bfb9c6d2bce63992a82393c302e1dd0e465404d07"},
+  "boot.js": {"bytes": 41978, "sha256": "28fe401de0b8fe0405a4552edad987834531f62519b00661522adc053af92baa"},
+  "data/manifest.json": {"bytes": 990, "sha256": "4507b4446219edbe0680f5f379838f24a0fa6e374c6716973c9db9f01958b7b4"},
+  "data/pages/basics.json": {"bytes": 191206, "sha256": "a841973f03719b2a95b1071e156ed9bf57848bcb95975182364c546ca2eeb27d"},
   "data/pages/reserve.json": {"bytes": 404598, "sha256": "97e55c21a004b3beb8e563da37b9a99503df5244b8d9e60287498d26f0eb40bd"},
   "data/pages/week-1.json": {"bytes": 269566, "sha256": "8424dd0310fcf78d1a0cef89129e4a0ee0468ba2c8053ffc3164a396b57d260a"},
   "data/pages/week-2.json": {"bytes": 291150, "sha256": "fc999dcf0ba0263342c2b9053427fb0822c2fd22eded58a2cd48720b592f9190"},
   "data/pages/week-3.json": {"bytes": 333779, "sha256": "b63039b61900003501b971d1240676dc2fb66a9cb9c7added7b81c6194ade398"},
   "data/pages/week-4.json": {"bytes": 402881, "sha256": "5815d3ceb789fb8ebd3ec7c2708a9d2c7f632581a229e01a69f401b7abec2efe"},
-  "data/recipes.js": {"bytes": 392240, "sha256": "5b87b809ef23cb9d9f6d03b19ce3b3e91795bca5069c412a2c26ddbd93ba6a0c"},
+  "data/recipes.js": {"bytes": 392313, "sha256": "cc1fbbfd79357e0ccd249296b6eea6716df4a52a7be4278f172b0981474b8458"},
   "icons/apple-touch-icon.png": {"bytes": 960, "sha256": "008b38ad10d325a7c7050658480fc3fb3314c00dfb75d8c7da357131efc0938f"},
   "icons/icon-192.png": {"bytes": 1054, "sha256": "faec388444026120c9c4d298ba00cfb60c3b7d0e637d22c78e307f4f6f9b571d"},
   "icons/icon-512.png": {"bytes": 3815, "sha256": "363a2fc947a938820a7832f3f6b7045eea9243927d4301a255430ea7676d4807"},
