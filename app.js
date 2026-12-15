@@ -56,7 +56,7 @@ window.CookbookApp = true;
     }
   }
 
-  var ui = load(UI_KEY, {}) || {};
+  var ui = Boot.ui; // shared with boot.js, which keeps navCollapsed in it: saving it whole keeps both
 
   /*
    * Plans live in the envelope of storage-core.js under Store.DATA_KEY:
@@ -372,33 +372,11 @@ window.CookbookApp = true;
 
   // ------------------------------------------------------------ drawer
 
+  // The menu button and the scrim are wired by boot.js, so they work before this file has arrived.
   var wide = window.matchMedia('(min-width: 900px)');
-  var toggle = document.getElementById('nav-toggle');
-  var scrim = document.getElementById('scrim');
   var sidebar = document.getElementById('sidebar');
+  var setDrawer = Boot.setDrawer;
 
-  function setDrawer(open) {
-    document.body.classList.remove('drawer-drag');
-    sidebar.style.transform = ''; // a drag leaves its position inline; the class now places the menu
-    document.body.classList.toggle('nav-open', open);
-    scrim.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-  }
-
-  if (ui.navCollapsed) document.body.classList.add('nav-collapsed');
-  toggle.addEventListener('click', function () {
-    if (wide.matches) {
-      ui.navCollapsed = !document.body.classList.contains('nav-collapsed');
-      document.body.classList.toggle('nav-collapsed', ui.navCollapsed);
-      toggle.setAttribute('aria-expanded', String(!ui.navCollapsed));
-      save(UI_KEY, ui);
-    } else {
-      setDrawer(!document.body.classList.contains('nav-open'));
-    }
-  });
-  scrim.addEventListener('click', function () {
-    setDrawer(false);
-  });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (document.querySelector('.dialog-scrim')) closeDialog();
@@ -1756,25 +1734,34 @@ window.CookbookApp = true;
   // The part of a page that waits for its chunk; fillWhenLoaded replaces it.
   var LOADING_HTML = '<div class="page-body" data-loading><p class="muted">Загрузка…</p></div>';
 
-  /** Resolve to entry `id` of the `part` ('recipes' or 'docs') of chunk `name`; a chunk without it counts as broken. */
+  /**
+   * Resolve to entry `id` of the `part` ('recipes' or 'docs') of chunk `name`;
+   * a chunk without it counts as broken. The promise carries the chunk's name
+   * as `chunk`, for fillWhenLoaded.
+   */
   function chunkEntry(name, part, id) {
-    return Boot.loadChunk(name).then(function (chunk) {
+    var promise = Boot.loadChunk(name).then(function (chunk) {
       var entry = chunk[part] && chunk[part][id];
       if (!entry) throw new Error('data/pages/' + name + '.json has no ' + part + ' entry ' + id);
       return entry;
     });
+    promise.chunk = name;
+    return promise;
   }
 
   /**
    * Fill `slot` with render(entry) once `promise` resolves, or with the
    * failure notice and its «Обновить сайт» button; `after` runs once the
    * content is in. Nothing happens when the user has left the page meanwhile.
+   * A filled slot is marked with data-chunk, so boot.js can replace it with
+   * the failure notice when a background check finds that chunk broken.
    */
   function fillWhenLoaded(slot, promise, render, after) {
     promise.then(function (entry) {
       if (!slot.isConnected) return;
       slot.innerHTML = render(entry);
       slot.removeAttribute('data-loading');
+      if (promise.chunk) slot.setAttribute('data-chunk', promise.chunk);
       if (after) after();
     }, function (error) {
       if (slot.isConnected) Boot.showLoadError(slot, error);

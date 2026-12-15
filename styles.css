@@ -229,6 +229,9 @@ body.page-drag .main-col { background: var(--bg); box-shadow: -8px 0 18px rgba(0
 
 /* ------------------------------------------------------------ controls */
 
+/* A tap acts at once: no wait for a possible double-tap zoom. Pinch zoom stays. */
+a, button, input, select, textarea, label, summary { touch-action: manipulation; }
+
 .btn {
   display: inline-flex;
   align-items: center;

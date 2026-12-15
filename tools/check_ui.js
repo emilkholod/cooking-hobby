@@ -47,7 +47,10 @@
  * working and opens offline), the new release fails to start (rollback
  * with a toast), and a connection that never answers (the app opens from
  * the cache at once, a lost file and a start without an offline copy end
- * after the timeouts).
+ * after the timeouts). Then the menu button before the data and with a
+ * field focused, and a page from the verified offline copy that renders
+ * before any hashing or update check, with the background check catching a
+ * copy spoiled on the device.
  * Prints what it checked and exits non-zero if anything failed.
  * Usage: node tools/check_ui.js
  */
@@ -76,6 +79,18 @@ let confirmed = [];
 let promptAnswer = null;
 let pageErrors = []; // uncaught errors of the current page
 let consoleErrors = []; // console.error calls of the current page
+let digestCalls = 0; // SHA-256 digests the pages asked crypto.subtle for
+let idleQueue = []; // background jobs a page with `idle: 'manual'` waits to run (see boot)
+/** Run the background jobs of a page started with `idle: 'manual'`, and those they queue, until none is left. */
+async function runIdle() {
+  for (let round = 0; round < 20; round++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    if (!idleQueue.length) return;
+    const jobs = idleQueue;
+    idleQueue = [];
+    jobs.forEach((fn) => fn({ didTimeout: false, timeRemaining: () => 50 }));
+  }
+}
 
 /*
  * The network the pages and the service worker see: site files from disk,
@@ -312,10 +327,13 @@ async function settle() {
  * stored strings (the tab a reload keeps), `options.reducedMotion` makes the
  * page prefer reduced motion, `options.offline` starts the page
  * with navigator.onLine false, `options.clock` gives the page the timers of
- * fakeClock. Resolves once start-up has settled, ready or failed — or at
- * once with `options.noWait`, for a start that waits on the clock.
+ * fakeClock, `options.idle === 'manual'` holds the page's background jobs
+ * (requestIdleCallback) until runIdle(). Resolves once start-up has settled,
+ * ready or failed — or at once with `options.noWait`, for a start that waits
+ * on the clock.
  */
 async function boot(seed, raw, options = {}) {
+  idleQueue = [];
   // Each page keeps its own lists, so a late error of the previous page is not counted here.
   const errors = (pageErrors = []);
   const logged = (consoleErrors = []);
@@ -340,7 +358,18 @@ async function boot(seed, raw, options = {}) {
       w.TextDecoder = util.TextDecoder;
       const getRandomValues = (a) => nodeCrypto.webcrypto.getRandomValues(a);
       // Node's webcrypto takes only its own realm's buffers; a body the page assembled is copied over.
-      const subtle = { digest: (alg, data) => nodeCrypto.webcrypto.subtle.digest(alg, Uint8Array.from(new Uint8Array(data))) };
+      const subtle = {
+        digest: (alg, data) => {
+          digestCalls += 1;
+          return nodeCrypto.webcrypto.subtle.digest(alg, Uint8Array.from(new Uint8Array(data)));
+        },
+      };
+      // Idle time: soon after it is asked for, or with `options.idle === 'manual'` only when the walk calls runIdle().
+      w.requestIdleCallback = (fn) => {
+        if (options.idle === 'manual') idleQueue.push(fn);
+        else setTimeout(() => fn({ didTimeout: false, timeRemaining: () => 50 }), 0);
+        return 0;
+      };
       const crypto = options.subtle === false ? { getRandomValues } : { getRandomValues, subtle };
       Object.defineProperty(w, 'crypto', { configurable: true, value: crypto });
       for (const [key, value] of Object.entries(raw || {})) w.localStorage.setItem(key, value);
@@ -1818,6 +1847,7 @@ resetNet();
   // Without service workers (the site opened over plain HTTP) a reload is the whole update, once the server answers.
   resetNet();
   await boot(savedWeek);
+  await until(() => checks() === 1, 'the start-up check');
   net.replace['data/manifest.json'] = serverManifest('2099-02-02-abcdef');
   showAgainLater();
   await until(bannerShown, 'the banner');
@@ -2102,6 +2132,83 @@ resetNet();
   await clock.advance(5000);
   expect(waiting === 'loading' && window.CookbookBoot.status === 'failed' && main.textContent.includes(LOAD_ERROR),
     'without an offline copy a dead connection fails start-up after two waits of 5 s, with the failure notice, instead of hanging');
+  resetNet();
+
+  // ------------------------------------------------------------ the menu and the first page do not wait for the checks
+  // A cold start of the home-screen app: the menu button works while data/recipes.js is still on its way and app.js has not run.
+  net.hang = (file) => file === 'data/recipes.js';
+  await boot(null, null, { clock: fakeClock(), noWait: true });
+  await until(() => window.CookbookBoot && net.log.some((p) => p.startsWith('data/recipes.js')), 'the request of data/recipes.js');
+  const earlyToggle = doc.getElementById('nav-toggle');
+  click(earlyToggle);
+  const earlyOpen = doc.body.classList.contains('nav-open') && earlyToggle.getAttribute('aria-expanded') === 'true' && !doc.getElementById('scrim').hidden;
+  click(doc.getElementById('scrim'));
+  expect(window.CookbookBoot.status === 'loading' && !window.CookbookApp && earlyOpen && !doc.body.classList.contains('nav-open'),
+    'the menu button opens the menu while data/recipes.js is still loading and app.js has not run, and the scrim closes it');
+  resetNet();
+
+  // With the keyboard up on the name field of «Создать», one tap on the menu button opens the menu at once and drops the keyboard.
+  await boot();
+  go('#/plans');
+  const nameField = doc.getElementById('create-form').elements.name;
+  nameField.focus();
+  const focusedBefore = doc.activeElement === nameField;
+  click(doc.getElementById('nav-toggle'));
+  expect(focusedBefore && doc.body.classList.contains('nav-open') && doc.activeElement !== nameField,
+    'with the name field of «Создать» focused, a click on the menu button opens the menu in the same turn and blurs the field');
+
+  // A page served by its service worker from the verified offline copy: nothing is hashed or checked before the page shows.
+  await tick(); // the background check of the previous page goes before the log is cleared
+  resetNet();
+  const vouchCaches = memoryCaches();
+  const vouching = await startWorker({ caches: vouchCaches });
+  const vouchContainer = serviceWorkerContainer({ active: vouching });
+  worker = vouching;
+  digestCalls = 0;
+  await boot(savedWeek, null, { serviceWorker: vouchContainer, idle: 'manual' });
+  click(doc.getElementById('nav-toggle'));
+  const shownAtOnce = window.CookbookBoot.status === 'ready' && !!main.querySelector('h1') && doc.body.classList.contains('nav-open');
+  go('#/r/lasagna');
+  await settle();
+  const chunkSlot = main.querySelector('[data-chunk="reserve"]');
+  expect(shownAtOnce && !!chunkSlot && !!chunkSlot.querySelector('table') && digestCalls === 0 && checks() === 0 && vouchContainer.registered === 0 &&
+    doc.getElementById('data-status').textContent === 'Данные проверены ✓',
+    `from the verified offline copy the page renders, the menu opens and a recipe page fills before any check: ${digestCalls} digests, ${checks()} update checks, ${vouchContainer.registered} registrations`);
+  await runIdle();
+  await until(() => checks() === 1 && vouchContainer.registered === 1, 'the background checks');
+  expect(digestCalls === 2 && !main.querySelector('.load-error') && doc.getElementById('data-status').textContent === 'Данные проверены ✓',
+    `once idle, data/recipes.js and the chunk are hashed again and the update check and the registration run (${digestCalls} digests); all is well, nothing shown`);
+
+  /** Change one byte of the cached copy of `rel` in vouchCaches, keeping its length and the worker's header. */
+  const spoilCached = (rel, at) => {
+    const entry = vouchCaches.stores.get(vouching.CACHE).entries.get(BASE + rel);
+    const body = Buffer.from(entry.body);
+    const pos = at(body);
+    body[pos] = body[pos] === 0x31 ? 0x32 : 0x31; // a digit, or a letter of an HTML attribute: the file still parses
+    entry.body = body.buffer.slice(body.byteOffset, body.byteOffset + body.length);
+  };
+  spoilCached('data/pages/reserve.json', (body) => body.indexOf('class', body.length >> 1));
+  await boot(savedWeek, null, { serviceWorker: serviceWorkerContainer({ active: vouching }), idle: 'manual' });
+  go('#/r/lasagna');
+  await settle();
+  const spoiledShown = !!main.querySelector('[data-chunk="reserve"] table');
+  await runIdle();
+  expect(spoiledShown && !!main.querySelector('.load-error') && !!main.querySelector('[data-act="add-to-plan"]') && window.CookbookBoot.status === 'ready' &&
+    doc.getElementById('data-status').textContent === 'Данные повреждены — обновите сайт',
+    'a cached chunk spoiled on the device is shown, then the background check replaces only its text with the failure notice and the sidebar says the data is broken');
+  go('#/recipes');
+  go('#/r/lasagna');
+  await until(() => main.querySelector('.load-error'), 'the failure notice');
+  expect(!main.querySelector('[data-chunk="reserve"]'), 'opened again, the spoiled chunk is hashed before use and ends with the failure notice');
+
+  spoilCached('data/recipes.js', (body) => body.indexOf('"b": ', body.length >> 1) + 5);
+  await boot(savedWeek, null, { serviceWorker: serviceWorkerContainer({ active: vouching }), idle: 'manual' });
+  const startedSpoiled = window.CookbookBoot.status === 'ready' && !main.querySelector('.load-error');
+  await runIdle();
+  expect(startedSpoiled && window.CookbookBoot.status === 'failed' && !!main.querySelector('.load-error') &&
+    doc.getElementById('data-status').textContent === 'Данные повреждены — обновите сайт',
+    'a spoiled cached data/recipes.js starts the app, and the background check then shows the failure notice in place of the page');
+  worker = null;
   resetNet();
 }
 

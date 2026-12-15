@@ -1,14 +1,17 @@
 /*
  * Start-up of the site, the only script index.html names. It works without
- * the data, so the failure notice with its «Обновить сайт» button, the
- * update banner and the toasts work even when nothing else arrived.
+ * the data, so the menu button, the failure notice with its «Обновить сайт»
+ * button, the update banner and the toasts work even when nothing else
+ * arrived.
  *
+ * 0. The menu button, the scrim and the collapsed state of the wide-screen
+ *    menu are wired at once (see «menu»), before any request.
  * 1. data/manifest.json (requested with the version below, written by
  *    tools/build.py) lists the byte length and SHA-256 of every data file.
- * 2. data/recipes.js is fetched, checked against the manifest and run; then
- *    planner-core.js, storage-core.js and app.js are loaded in that order,
- *    each checked by the global it defines (app.js renders the site as soon
- *    as it runs).
+ * 2. data/recipes.js is fetched alongside it, checked against the manifest
+ *    and run; then planner-core.js, storage-core.js and app.js are loaded in
+ *    that order, each checked by the global it defines (app.js renders the
+ *    site as soon as it runs).
  * 3. Page chunks (data/pages/<name>.json: the HTML of recipe pages, prep
  *    plans, «Основы», «Запасной план») are fetched on demand by loadChunk,
  *    checked the same way and parsed.
@@ -19,16 +22,21 @@
  * is checked and the sidebar says so. A request the server leaves without an
  * answer for NETWORK_TIMEOUT fails like a broken file, so a dead connection
  * never keeps the page waiting.
- * The service worker (sw.js) is registered here once start-up has settled,
- * and hears how the start went: BOOT_OK lets it drop the previous release,
- * BOOT_FAILED makes it serve the previous release again (see «start»). From
- * then on boot.js watches for a new release and offers it in the «Доступна
- * новая версия сайта» banner (see «new release» below).
+ * A file the controlling service worker answers from its verified offline
+ * copy carries VERIFIED_HEADER with its release (sw.js); such a file of this
+ * release is used after its length check alone, and its SHA-256 is checked
+ * again in the background (see «checked loading»), so start-up never waits
+ * for hashing. Everything else is hashed before it is used.
+ * The service worker (sw.js) is registered in the background once start-up
+ * has settled, and hears how the start went: BOOT_OK lets it drop the
+ * previous release, BOOT_FAILED makes it serve the previous release again
+ * (see «start»). From then on boot.js watches for a new release and offers it
+ * in the «Доступна новая версия сайта» banner (see «new release» below).
  */
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-15-b9f907';
+  var APP_VERSION = '2026-12-15-cdc29c';
   var MESSAGE = 'Данные сайта загрузились не полностью. Нажмите «Обновить сайт».';
   var NEWER_MESSAGE = 'Вышла новая версия сайта. Нажмите «Обновить сайт».';
   var STATUS_TEXT = {
@@ -42,9 +50,14 @@
   var NETWORK_TIMEOUT = 5000; // no byte from the server for this long counts as no network
   var SCRIPT_TIMEOUT = 3 * NETWORK_TIMEOUT; // a script tag shows no progress, so it gets the whole file's time
   var NO_NETWORK = 'Для обновления нужен интернет — сейчас его нет';
+  var VERIFIED_HEADER = 'X-Cookbook-Verified'; // set by sw.js on a file of its verified offline copy: the release it matched
+  var BACKGROUND_DELAY = 1500; // without requestIdleCallback, background work waits this long after it is asked for
+  var UI_KEY = 'cookbook.ui.v1'; // localStorage: per-viewer settings, shared with app.js through Boot.ui
 
   var manifest = null;
+  var manifestReady = null; // promise of the manifest, asked for at the start of start-up
   var chunks = {}; // chunk name → promise of the parsed chunk
+  var distrusted = {}; // path → true once a background check found the offline copy broken: hashed before use from then on
   var dialogState = null;
   var subtle = window.crypto && window.crypto.subtle;
 
@@ -52,6 +65,9 @@
     /** 'loading' until start-up settles, then 'ready' (app.js runs) or 'failed' (the message is shown). */
     status: 'loading',
     version: APP_VERSION,
+    /** Per-viewer settings stored under UI_KEY: navCollapsed here, the recipe search and filter in app.js. */
+    ui: readUi(),
+    setDrawer: setDrawer,
     toast: toast,
     showDialog: showDialog,
     closeDialog: closeDialog,
@@ -132,6 +148,67 @@
     });
   }
 
+  // ------------------------------------------------------------ menu
+
+  /*
+   * The menu works before the data: a cold start of the home-screen app
+   * (iOS drops it from memory after a while unused) runs start-up again, and
+   * the menu button must not wait for the data files and app.js. The button
+   * opens and closes the drawer on narrow screens and collapses the menu on
+   * wide ones; a tap on the scrim and any change of the address close the
+   * drawer. app.js drives the same drawer through Boot.setDrawer.
+   */
+  function readUi() {
+    try {
+      var stored = JSON.parse(localStorage.getItem(UI_KEY));
+      return stored && typeof stored === 'object' ? stored : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  function saveUi() {
+    try {
+      localStorage.setItem(UI_KEY, JSON.stringify(Boot.ui));
+    } catch (e) {
+      /* private mode or blocked storage: the setting holds for this visit */
+    }
+  }
+
+  /** Open or close the drawer of narrow screens; a drag of app.js leaves the menu's position inline, the class places it now. */
+  function setDrawer(open) {
+    document.body.classList.remove('drawer-drag');
+    document.getElementById('sidebar').style.transform = '';
+    document.body.classList.toggle('nav-open', open);
+    document.getElementById('scrim').hidden = !open;
+    document.getElementById('nav-toggle').setAttribute('aria-expanded', String(open));
+  }
+
+  function bindMenu() {
+    var toggle = document.getElementById('nav-toggle');
+    var wide = window.matchMedia('(min-width: 900px)');
+    if (Boot.ui.navCollapsed) document.body.classList.add('nav-collapsed');
+    toggle.addEventListener('click', function () {
+      // A field still focused keeps the iPhone keyboard up; the menu opens now and does not wait for it to go.
+      var field = document.activeElement;
+      if (field && field.matches && field.matches('input, select, textarea') && field.blur) field.blur();
+      if (wide.matches) {
+        Boot.ui.navCollapsed = !document.body.classList.contains('nav-collapsed');
+        document.body.classList.toggle('nav-collapsed', Boot.ui.navCollapsed);
+        toggle.setAttribute('aria-expanded', String(!Boot.ui.navCollapsed));
+        saveUi();
+      } else {
+        setDrawer(!document.body.classList.contains('nav-open'));
+      }
+    });
+    document.getElementById('scrim').addEventListener('click', function () {
+      setDrawer(false);
+    });
+    window.addEventListener('hashchange', function () {
+      setDrawer(false);
+    });
+  }
+
   // ------------------------------------------------------------ «Обновить сайт»
 
   /**
@@ -207,21 +284,89 @@
     }).join('');
   }
 
-  /** Resolve to whether `body` (an ArrayBuffer) is the file `path` of the manifest: its length, and its SHA-256 when crypto.subtle exists. */
-  function matches(path, body) {
-    var want = manifest.files[path];
-    if (!want || body.byteLength !== want.bytes) return Promise.resolve(false);
-    if (!subtle) return Promise.resolve(true);
+  /**
+   * Run `job` once the page is idle — after the first paint, when nothing is
+   * waiting for the main thread — or after BACKGROUND_DELAY where the browser
+   * has no requestIdleCallback (Safari).
+   */
+  function inBackground(job) {
+    if (typeof window.requestIdleCallback === 'function') {
+      window.requestIdleCallback(function () {
+        job();
+      }, { timeout: 2 * BACKGROUND_DELAY });
+    } else {
+      setTimeout(job, BACKGROUND_DELAY);
+    }
+  }
+
+  /** Resolve to whether `body` has the SHA-256 `sha256`; the browser hashes off the page's thread and answers with a promise. */
+  function sameDigest(body, sha256) {
     return subtle.digest('SHA-256', body).then(function (digest) {
-      return hex(digest) === want.sha256;
+      return hex(digest) === sha256;
     });
   }
 
   /**
-   * Fetch `url` and read its whole body (an ArrayBuffer); rejects on an HTTP
-   * error and when the server sends nothing for NETWORK_TIMEOUT — before the
-   * headers or between two parts of the body — so a slow but living
-   * connection still finishes and a dead one fails in seconds.
+   * True when the service worker in control vouches for `got` as the file
+   * `path` of this release, taken from its verified offline copy: only a
+   * controlled page trusts the header, since sw.js strips it from anything it
+   * did not verify itself, and never for a path a background check found broken.
+   */
+  function vouched(path, got) {
+    var container = navigator.serviceWorker;
+    return !!(container && container.controller) && got.verified === APP_VERSION && !distrusted[path];
+  }
+
+  /**
+   * Resolve to whether `got` ({ body: ArrayBuffer, verified }) is the file
+   * `path` of the manifest: its length, and its SHA-256 when crypto.subtle
+   * exists. A file the service worker vouches for passes on its length; its
+   * SHA-256 is checked again in the background (dataBroken on a mismatch).
+   */
+  function matches(path, got) {
+    var want = manifest.files[path];
+    var body = got.body;
+    if (!want || body.byteLength !== want.bytes) return Promise.resolve(false);
+    if (!subtle) return Promise.resolve(true);
+    if (!vouched(path, got)) return sameDigest(body, want.sha256);
+    inBackground(function () {
+      sameDigest(body, want.sha256).then(function (ok) {
+        if (!ok) dataBroken(path);
+      }, function () { /* no verdict, nothing to report */ });
+    });
+    return Promise.resolve(true);
+  }
+
+  /**
+   * A background check found the offline copy of `path` broken, after the
+   * page had used it: the sidebar says so, the file is hashed before any
+   * later use (which then ends with the failure notice), and what shows it
+   * now is replaced by the failure notice — the page for data/recipes.js,
+   * which everything uses, the parts filled from it for a page chunk (app.js
+   * marks them with data-chunk). Nothing else on screen is interrupted.
+   */
+  function dataBroken(path) {
+    distrusted[path] = true;
+    setStatus('broken');
+    var chunk = /^data\/pages\/(.+)\.json$/.exec(path);
+    if (!chunk) {
+      Boot.status = 'failed';
+      renderUpdate();
+      showLoadError(document.getElementById('main'));
+      return;
+    }
+    delete chunks[chunk[1]];
+    Array.prototype.forEach.call(document.querySelectorAll('[data-chunk="' + chunk[1] + '"]'), function (slot) {
+      showLoadError(slot);
+    });
+  }
+
+  /**
+   * Fetch `url` and read its whole body: { body: ArrayBuffer, verified: the
+   * VERIFIED_HEADER of the response or null }; rejects on an HTTP error and
+   * when the server sends nothing for NETWORK_TIMEOUT — before the headers or
+   * between two parts of the body — so a slow but living connection still
+   * finishes and a dead one fails in seconds.
    */
   function fetchBody(url, init) {
     var controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -232,6 +377,7 @@
     if (controller) options.signal = controller.signal;
     return new Promise(function (resolve, reject) {
       var timer = null;
+      var verified = null;
       function stalled() {
         clearTimeout(timer);
         timer = setTimeout(function () {
@@ -242,6 +388,7 @@
       stalled();
       fetch(url, options).then(function (response) {
         if (!response.ok) throw new Error(url + ': HTTP ' + response.status);
+        verified = response.headers.get(VERIFIED_HEADER);
         stalled();
         var reader = response.body && response.body.getReader ? response.body.getReader() : null;
         if (!reader) return response.arrayBuffer();
@@ -267,7 +414,7 @@
         });
       }).then(function (body) {
         clearTimeout(timer);
-        resolve(body);
+        resolve({ body: body, verified: verified });
       }, function (error) {
         clearTimeout(timer);
         reject(error);
@@ -276,9 +423,10 @@
   }
 
   /**
-   * Fetch `path` with the site version in the query; `accept(body)` resolves
-   * to the value to keep, or throws when the body is not acceptable. One
-   * failure is retried with a cache-busting query past the HTTP cache.
+   * Fetch `path` with the site version in the query; `accept(got)` (see
+   * fetchBody) resolves to the value to keep, or throws when the body is not
+   * acceptable. One failure is retried with a cache-busting query past the
+   * HTTP cache.
    */
   function fetchChecked(path, accept) {
     var url = path + '?v=' + encodeURIComponent(APP_VERSION);
@@ -294,19 +442,21 @@
     return new TextDecoder('utf-8').decode(body);
   }
 
-  /** Fetch a data file listed in the manifest, check it and return its text. */
+  /** Fetch a data file listed in the manifest, check it once the manifest is in and return its text. */
   function fetchData(path) {
-    return fetchChecked(path, function (body) {
-      return matches(path, body).then(function (ok) {
+    return fetchChecked(path, function (got) {
+      return manifestReady.then(function () {
+        return matches(path, got);
+      }).then(function (ok) {
         if (!ok) throw new Error(path + ' does not match the manifest');
-        return decode(body);
+        return decode(got.body);
       });
     });
   }
 
   function loadManifest() {
-    return fetchChecked('data/manifest.json', function (body) {
-      var parsed = JSON.parse(decode(body));
+    return fetchChecked('data/manifest.json', function (got) {
+      var parsed = JSON.parse(decode(got.body));
       if (parsed.version !== APP_VERSION) throw new Error('data/manifest.json is of version ' + parsed.version);
       return parsed;
     }).then(function (parsed) {
@@ -403,8 +553,9 @@
    * waits (registration «updatefound», the new worker «installed» while this
    * page has a controller): only then does the banner offer «Обновить» /
    * «Позже». The page asks for that install: the browser is asked for a new
-   * sw.js, and data/manifest.json on the server is read past every cache — on
-   * start, when the page is shown again and every CHECK_EVERY; a manifest of
+   * sw.js, and data/manifest.json on the server is read past every cache — in
+   * the background after start-up and after the page is shown again (see
+   * inBackground), and every CHECK_EVERY; a manifest of
    * another version asks the browser once more (fetchInBackground), and shows
    * nothing by itself. An install that fails shows nothing either; the next
    * check tries again. Nothing reloads on its own. «Обновить» opens the
@@ -445,8 +596,8 @@
   /** Resolve to the version data/manifest.json has on the server now, or null when it does not answer within NETWORK_TIMEOUT. */
   function latestVersion() {
     // «latest» sends the request past the HTTP cache and past sw.js, which would answer with its own release.
-    return fetchBody('data/manifest.json?latest=' + Date.now(), { cache: 'no-store' }).then(function (body) {
-      return JSON.parse(decode(body));
+    return fetchBody('data/manifest.json?latest=' + Date.now(), { cache: 'no-store' }).then(function (got) {
+      return JSON.parse(decode(got.body));
     }).then(function (fresh) {
       serverVersion = fresh.version || null;
       return serverVersion;
@@ -730,7 +881,10 @@
 
   /**
    * Register sw.js, offer the release a new worker has installed and
-   * verified, and check for one on start, on return and every CHECK_EVERY.
+   * verified, and check for one now, on return and every CHECK_EVERY. Start-up
+   * calls it in the background, and the check on return waits for the
+   * background too, so a tap right after the app is opened is never queued
+   * behind them.
    */
   function watchForUpdates() {
     var container = 'serviceWorker' in navigator && location.protocol !== 'file:' ? navigator.serviceWorker : null;
@@ -763,7 +917,7 @@
     }
     checkForUpdate();
     document.addEventListener('visibilitychange', function () {
-      if (document.visibilityState === 'visible') checkIfDue();
+      if (document.visibilityState === 'visible') inBackground(checkIfDue);
     });
     setInterval(checkForUpdate, CHECK_EVERY);
     window.addEventListener('online', function () {
@@ -782,6 +936,7 @@
   }
 
   function start() {
+    bindMenu();
     var versionLine = document.getElementById('app-version');
     if (versionLine) versionLine.textContent = 'Версия ' + versionLabel(APP_VERSION);
     var note = takeUpdateNote();
@@ -799,13 +954,17 @@
         }
       });
     }
-    // Until app.js takes over Escape, it closes the refresh question.
+    // Until app.js takes over Escape, it closes the refresh question and the menu.
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && Boot.status !== 'ready') closeDialog();
+      if (e.key !== 'Escape' || Boot.status === 'ready') return;
+      closeDialog();
+      setDrawer(false);
     });
     setStatus('checking');
 
-    var steps = loadManifest().then(loadRecipes);
+    // The manifest and data/recipes.js are asked for together; the data is checked once the manifest is in.
+    manifestReady = loadManifest();
+    var steps = Promise.all([manifestReady, loadRecipes()]);
     SCRIPTS.forEach(function (pair) {
       steps = steps.then(function () {
         return loadScript(pair[0], pair[1]);
@@ -822,7 +981,7 @@
       showLoadError(document.getElementById('main'));
     }).then(function () {
       renderUpdate();
-      watchForUpdates();
+      inBackground(watchForUpdates);
       if (Boot.status === 'ready') {
         reportUpdate(note);
         confirmStart();
