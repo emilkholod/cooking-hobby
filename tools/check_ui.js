@@ -12,7 +12,8 @@
  * edge (20 px), the menu from further right, closing it, vertical moves, a
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
- * page dragged by the «back» swipe (springing back under 30 %, sliding out
+ * «back» strip claimed from the system's own swipe (its touchstart cancelled
+ * only with a page behind, a tap there still clicking), the page dragged by the «back» swipe (springing back under 30 %, sliding out
  * and the previous page sliding in past it or after a fling, the scroll left
  * to the router, the rubber band of the first page, reduced motion; the top
  * bar moving with the content, the menu left alone, one history.back per
@@ -1295,7 +1296,7 @@ click(doc.querySelector('.dialog-scrim [data-act="cancel"]'));
 // ------------------------------------------------------------ the menu follows the finger
 /** One touch event of a one-finger gesture at [x, y] on `target`, stamped `t` ms; returns the event. */
 function touch(type, target, [x, y], t) {
-  const e = new window.Event(type, { bubbles: true, cancelable: type !== 'touchstart' });
+  const e = new window.Event(type, { bubbles: true, cancelable: type !== 'touchcancel' });
   const point = { clientX: x, clientY: y, target };
   Object.defineProperty(e, 'touches', { value: type === 'touchend' ? [] : [point] });
   Object.defineProperty(e, 'changedTouches', { value: [point] });
@@ -1379,6 +1380,43 @@ expect(menuOpen(), 'reduced motion: a slow swipe left of 120 px (1.6 s) is not a
 await drag(doc.getElementById('scrim'), dragX(x0 + 300, -40, -80), 50);
 expect(!menuOpen() && /@media \(prefers-reduced-motion: reduce\) \{\s*\.sidebar \{ transition: none; \}/.test(css),
   'reduced motion: a quick 80 px swipe left closes the menu at once, with no slide in styles.css');
+
+// ------------------------------------------------------------ the «back» strip is claimed from the system's own swipe
+await boot();
+window.history.back = () => {};
+const claimedAt = (target, x) => {
+  const e = touch('touchstart', target, [x, 300], 100);
+  touch('touchcancel', target, [x, 300], 101);
+  return e.defaultPrevented;
+};
+const claimFirst = claimedAt(main, 8);
+go('#/recipes');
+await frame();
+const claimStrip = claimedAt(main, 8);
+const claimMenuZone = claimedAt(main, 30);
+const claimField = claimedAt(doc.getElementById('rc-search'), 8);
+expect(!claimFirst && claimStrip && !claimMenuZone && !claimField,
+  `a touch in the 20 px strip cancels its touchstart, so iOS starts no swipe of its own, only with a page behind (first page: ${claimFirst}, ` +
+  `with one: ${claimStrip}), not at 30 px (${claimMenuZone}) and not on a field (${claimField})`);
+const togglePath = doc.querySelector('#nav-toggle path');
+touch('touchstart', togglePath, [8, 20], 200);
+touch('touchend', togglePath, [10, 22], 260);
+const tappedMenu = menuOpen();
+click(doc.getElementById('scrim'));
+const firstRow = main.querySelector('a.row');
+touch('touchstart', firstRow, [8, 300], 300);
+touch('touchend', firstRow, [9, 301], 360);
+await frame();
+const tappedHash = window.location.hash;
+go('#/recipes');
+await frame();
+const rowAgain = main.querySelector('a.row');
+touch('touchstart', rowAgain, [8, 300], 400);
+touch('touchmove', rowAgain, [8, 340], 420);
+touch('touchend', rowAgain, [8, 340], 440);
+await frame();
+expect(tappedMenu && tappedHash === firstRow.getAttribute('href') && window.location.hash === '#/recipes',
+  `a tap in the claimed strip still clicks: the menu button through its icon (${tappedMenu}), a recipe row (${tappedHash}); a touch that moved does not (${window.location.hash})`);
 
 // ------------------------------------------------------------ the page follows a «back» swipe
 await boot();

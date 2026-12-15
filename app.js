@@ -386,15 +386,23 @@ window.CookbookApp = true;
   });
 
   /*
-   * Horizontal swipes on a touch screen. The home-screen app has no
-   * edge-swipe «back» of its own (a Safari tab has), so a swipe right that
-   * starts within BACK_EDGE_PX of the left edge (past the safe area of a
-   * notch) goes back to the previous page of the app; one that starts further
-   * right opens the menu (narrow screens, where it is a drawer), and a swipe
-   * left closes it. A swipe left with the menu closed does nothing: the site
-   * never goes forward. Touches on
-   * fields, inside something that scrolls sideways, or while the picker, a
-   * dialog or the update screen is up are left to the page.
+   * Horizontal swipes on a touch screen. A swipe right that starts within
+   * BACK_EDGE_PX of the left edge (past the safe area of a notch) goes back
+   * to the previous page of the app; one that starts further right opens the
+   * menu (narrow screens, where it is a drawer), and a swipe left closes it.
+   * A swipe left with the menu closed does nothing: the site never goes
+   * forward. Touches on fields, inside something that scrolls sideways, or
+   * while the picker, a dialog or the update screen is up are left to the
+   * page.
+   *
+   * iOS has an edge swipe «back» of its own, in a Safari tab and in the
+   * home-screen app alike: it slides the whole page away over its snapshot
+   * of the previous one — taken when that page was left, often with the menu
+   * still open — and no manifest setting turns it off. A touch whose
+   * touchstart is cancelled does not start it, so a touch in the «back»
+   * strip with a page of the site behind is claimed (claimEdge); that also
+   * cancels its click and its scroll, and a claimed touch that ends where it
+   * started is clicked by hand (clickClaimed).
    *
    * The menu follows the finger: once a touch has moved LOCK_PX and mostly
    * sideways in the menu's direction, it is a drag — the sidebar moves with
@@ -449,6 +457,8 @@ window.CookbookApp = true;
    * pending animation frame and navCount when it began.
    */
   var swipe = null;
+  var claimed = null; // the target and start of the current touch when claimEdge cancelled its touchstart
+  var FIELDS = 'input, textarea, select, [contenteditable="true"]';
 
   /** True when a touch in `mode` can be dragged: the drags exist only with motion. */
   function draggable(mode) {
@@ -639,32 +649,64 @@ window.CookbookApp = true;
     }
   }
 
+  /**
+   * Cancel the touchstart `e` of a touch in the «back» strip while a page of
+   * the site stands behind, so that iOS does not start its own swipe «back»
+   * as well. Touches on a field or in something that scrolls sideways are
+   * left to the browser, as is every touch on the first page of a visit,
+   * where the system has no page of the site to go back to. Returns whether
+   * the touch was claimed.
+   */
+  function claimEdge(e) {
+    if (e.touches.length !== 1 || !e.cancelable || navDepth <= 0) return false;
+    if (e.touches[0].clientX >= BACK_EDGE_PX + safeLeft()) return false;
+    var target = e.target;
+    if ((target.closest && target.closest(FIELDS)) || scrollsSideways(target)) return false;
+    e.preventDefault();
+    return true;
+  }
+
+  /** Click `target` of a claimed tap, which the cancelled touchstart kept from the browser: an icon inside a button clicks the button. */
+  function clickClaimed(target) {
+    var el = target;
+    while (el && typeof el.click !== 'function') el = el.parentNode;
+    if (el) el.click();
+  }
+
   document.addEventListener('touchstart', function (e) {
+    claimed = claimEdge(e) ? { target: e.target, x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
     if (document.body.classList.contains('page-drag') && !(swipe && swipe.locked)) return; // the page is still sliding
     if (backPending) return; // the page a «back» went to has not come yet
     abandonSwipe();
     if (e.touches.length !== 1 || document.querySelector('.picker, .dialog-scrim, .update-mode')) return;
     var target = e.target;
-    if (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+    if (target.closest && target.closest(FIELDS)) return;
     if (scrollsSideways(target)) return;
     var x = e.touches[0].clientX;
     var mode = document.body.classList.contains('nav-open') ? 'close' : x < BACK_EDGE_PX + safeLeft() ? 'back' : wide.matches ? null : 'menu';
     if (!mode) return;
     swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });
-  }, { passive: true });
+  }, { passive: false }); // claimEdge cancels it
 
   document.addEventListener('touchend', function (e) {
     var s = swipe;
+    var tap = claimed;
     swipe = null;
+    claimed = null;
     stopDragMoves();
+    if (tap && e.changedTouches.length && Math.abs(e.changedTouches[0].clientX - tap.x) < LOCK_PX &&
+        Math.abs(e.changedTouches[0].clientY - tap.y) < LOCK_PX) clickClaimed(tap.target);
     if (!s || s.dropped || !e.changedTouches.length) return;
     var x = e.changedTouches[0].clientX;
     if (s.locked) finishDrag(s, x - s.x, releaseSpeed(s, x, e.timeStamp));
     else quickSwipe(s, x - s.x, e.changedTouches[0].clientY - s.y, e.timeStamp - s.at);
   }, { passive: true });
 
-  document.addEventListener('touchcancel', abandonSwipe, { passive: true });
+  document.addEventListener('touchcancel', function () {
+    claimed = null;
+    abandonSwipe();
+  }, { passive: true });
 
   // ------------------------------------------------------------ router
 
