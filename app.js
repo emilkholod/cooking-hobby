@@ -395,14 +395,22 @@ window.CookbookApp = true;
    * while the picker, a dialog or the update screen is up are left to the
    * page.
    *
-   * iOS has an edge swipe «back» of its own, in a Safari tab and in the
-   * home-screen app alike: it slides the whole page away over its snapshot
-   * of the previous one — taken when that page was left, often with the menu
-   * still open — and no manifest setting turns it off. A touch whose
-   * touchstart is cancelled does not start it, so a touch in the «back»
-   * strip with a page of the site behind is claimed (claimEdge); that also
-   * cancels its click and its scroll, and a claimed touch that ends where it
-   * started is clicked by hand (clickClaimed).
+   * iOS has edge swipes of its own, in a Safari tab and in the home-screen
+   * app alike, and no manifest setting turns them off. The one from the left
+   * edge goes back: it slides the whole page away over its snapshot of the
+   * previous one — taken when that page was left, often with the menu still
+   * open. The one from the right edge goes forward over a snapshot taken at
+   * the site's history.back(), when the site's own «back» slide had already
+   * uncovered the page under it, and WebKit may keep that stale picture on
+   * screen for up to 3 s. A touch whose touchstart is cancelled starts
+   * neither, so claimEdge claims a touch in the «back» strip while a page of
+   * the site stands behind, and a touch in the strip of the same width along
+   * the right edge always (the site cannot tell whether a forward entry
+   * exists): the site has no «forward» swipe, the system's included. That
+   * also cancels the touch's click and its scroll, and a claimed touch that
+   * ends where it started is clicked by hand (clickClaimed). A touch in the
+   * right strip starts no gesture of the site but the closing of an open
+   * menu.
    *
    * The menu follows the finger: once a touch has moved LOCK_PX and mostly
    * sideways in the menu's direction, it is a drag — the sidebar moves with
@@ -438,6 +446,7 @@ window.CookbookApp = true;
    * the browser's own «back», say — since that one already went back.
    */
   var BACK_EDGE_PX = 20; // a swipe right starting this close to the left edge goes back, any other opens the menu
+  var FORWARD_EDGE_PX = 20; // a touch starting this close to the right edge is kept from the system's swipe «forward»
   var SWIPE_MIN_PX = 60;
   var SWIPE_MAX_MS = 600;
   var LOCK_PX = 10;
@@ -680,10 +689,20 @@ window.CookbookApp = true;
     }
   }
 
-  /** The left safe-area inset in px (a notch in landscape), read from --safe-left of styles.css; 0 without one. */
-  function safeLeft() {
-    var inset = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--safe-left'));
+  /** A safe-area inset in px (a notch in landscape), read from `prop` of styles.css (--safe-left, --safe-right); 0 without one. */
+  function safeInset(prop) {
+    var inset = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue(prop));
     return inset > 0 ? inset : 0;
+  }
+
+  /** True when a touch at `x` starts in the «back» strip along the left edge. */
+  function inBackStrip(x) {
+    return x < BACK_EDGE_PX + safeInset('--safe-left');
+  }
+
+  /** True when a touch at `x` starts in the strip along the right edge, where iOS would start its swipe «forward». */
+  function inForwardStrip(x) {
+    return x >= window.innerWidth - FORWARD_EDGE_PX - safeInset('--safe-right');
   }
 
   /** True when `el` or an ancestor can scroll sideways: a wide table, a row of chips. */
@@ -717,14 +736,16 @@ window.CookbookApp = true;
   /**
    * Cancel the touchstart `e` of a touch in the «back» strip while a page of
    * the site stands behind, so that iOS does not start its own swipe «back»
-   * as well. Touches on a field or in something that scrolls sideways are
-   * left to the browser, as is every touch on the first page of a visit,
-   * where the system has no page of the site to go back to. Returns whether
-   * the touch was claimed.
+   * as well, and of a touch in the right strip always, so that it starts no
+   * swipe «forward». Touches on a field or in something that scrolls
+   * sideways are left to the browser, as is a touch in the «back» strip on
+   * the first page of a visit, where the system has no page of the site to
+   * go back to. Returns whether the touch was claimed.
    */
   function claimEdge(e) {
-    if (e.touches.length !== 1 || !e.cancelable || navDepth <= 0) return false;
-    if (e.touches[0].clientX >= BACK_EDGE_PX + safeLeft()) return false;
+    if (e.touches.length !== 1 || !e.cancelable) return false;
+    var x = e.touches[0].clientX;
+    if (!(inBackStrip(x) && navDepth > 0) && !inForwardStrip(x)) return false;
     var target = e.target;
     if ((target.closest && target.closest(FIELDS)) || scrollsSideways(target)) return false;
     e.preventDefault();
@@ -748,7 +769,7 @@ window.CookbookApp = true;
     if (target.closest && target.closest(FIELDS)) return;
     if (scrollsSideways(target)) return;
     var x = e.touches[0].clientX;
-    var mode = document.body.classList.contains('nav-open') ? 'close' : x < BACK_EDGE_PX + safeLeft() ? 'back' : wide.matches ? null : 'menu';
+    var mode = document.body.classList.contains('nav-open') ? 'close' : inBackStrip(x) ? 'back' : wide.matches || inForwardStrip(x) ? null : 'menu';
     if (!mode) return;
     swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });

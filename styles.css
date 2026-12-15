@@ -16,6 +16,7 @@
   --topbar-h: 52px;
   --sidebar-w: 240px;
   --safe-left: env(safe-area-inset-left, 0px); /* read by app.js: the «back» swipe zone starts past it */
+  --safe-right: env(safe-area-inset-right, 0px); /* read by app.js: the claimed strip at the right edge reaches past it */
   --under-dim: rgba(0, 0, 0, 0.1); /* over the page under a «back» drag, fading out as it comes in */
   color-scheme: light dark;
 }

@@ -15,7 +15,10 @@
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
  * «back» strip claimed from the system's own swipe (its touchstart cancelled
- * only with a page behind, a tap there still clicking), the page dragged
+ * only with a page behind, a tap there still clicking), the right strip
+ * claimed from the system's swipe «forward» (always, also on the first page;
+ * not 30 px from the edge or on a field; a tap there still clicking; no
+ * gesture of the site but an open menu closed by a drag left), the page dragged
  * by the «back» swipe over the kept copy of the previous page (one
  * transformed element per layer, none nested; the copy's parallax and dim at
  * 0, 50 and 100 %; springing back under 30 % and dropping the copy; past it
@@ -1411,6 +1414,8 @@ const claimedAt = (target, x) => {
   return e.defaultPrevented;
 };
 const claimFirst = claimedAt(main, 8);
+const RIGHT = window.innerWidth; // the right strip is the last 20 px before it
+const claimRightFirst = claimedAt(main, RIGHT - 8);
 go('#/recipes');
 await frame();
 const claimStrip = claimedAt(main, 8);
@@ -1438,6 +1443,43 @@ touch('touchend', rowAgain, [8, 340], 440);
 await frame();
 expect(tappedMenu && tappedHash === firstRow.getAttribute('href') && window.location.hash === '#/recipes',
   `a tap in the claimed strip still clicks: the menu button through its icon (${tappedMenu}), a recipe row (${tappedHash}); a touch that moved does not (${window.location.hash})`);
+
+// The right strip: iOS would start its swipe «forward» there over a stale snapshot, and the site has no «forward».
+const claimRight = claimedAt(main, RIGHT - 8);
+const claimRightInner = claimedAt(main, RIGHT - 30);
+const claimRightField = claimedAt(doc.getElementById('rc-search'), RIGHT - 8);
+expect(claimRightFirst && claimRight && !claimRightInner && !claimRightField,
+  `a touch in the 20 px strip at the right edge cancels its touchstart, so iOS starts no swipe «forward», also on the first page of a visit ` +
+  `(first page: ${claimRightFirst}, with a page behind: ${claimRight}), not 30 px from the edge (${claimRightInner}) and not on a field (${claimRightField})`);
+const rightRow = main.querySelector('a.row');
+touch('touchstart', rightRow, [RIGHT - 8, 300], 500);
+touch('touchend', rightRow, [RIGHT - 7, 301], 560);
+await frame();
+expect(window.location.hash === rightRow.getAttribute('href'), `a tap in the right strip still clicks a recipe row (${window.location.hash})`);
+go('#/recipes');
+await frame();
+let rightForwards = 0;
+window.history.forward = () => {
+  rightForwards += 1;
+};
+window.history.go = () => {
+  rightForwards += 1;
+};
+const hashBeforeRight = window.location.hash;
+const rightSidebar = doc.getElementById('sidebar');
+await drag(main, dragX(RIGHT - 8, -40, -120, -260), 16);
+let rightMid = '';
+await drag(main, dragX(RIGHT - 18, 6, 12, 16), 100, () => {
+  rightMid = `${rightSidebar.style.transform}${doc.body.classList.contains('drawer-drag')}`;
+});
+expect(rightForwards === 0 && !menuOpen() && rightMid === 'false' && window.location.hash === hashBeforeRight && rightSidebar.style.transform === '',
+  `a touch from the right strip starts no gesture of the site: no forward, the menu does not follow a drag right (${rightForwards} forward calls, ` +
+  `mid-drag «${rightMid}», hash ${window.location.hash})`);
+click(doc.getElementById('nav-toggle'));
+const rightOpened = menuOpen();
+await drag(doc.getElementById('scrim'), dragX(RIGHT - 8, -50, -100, -150), 100);
+expect(rightOpened && !menuOpen() && rightSidebar.style.transform === '',
+  `a drag left that starts in the claimed right strip still closes the open menu (opened: ${rightOpened}, open after: ${menuOpen()})`);
 
 // ------------------------------------------------------------ the page follows a «back» swipe
 await boot();
