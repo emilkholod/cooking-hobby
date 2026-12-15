@@ -388,7 +388,7 @@ window.CookbookApp = true;
   /*
    * Horizontal swipes on a touch screen. The home-screen app has no
    * edge-swipe «back» of its own (a Safari tab has), so a swipe right that
-   * starts in the left quarter of the screen goes back to the previous page
+   * starts in the left BACK_ZONE of the screen goes back to the previous page
    * of the app; one that starts further right opens the menu (narrow
    * screens, where it is a drawer), and a swipe left closes it. Touches on
    * fields, inside something that scrolls sideways, or while the picker, a
@@ -413,6 +413,7 @@ window.CookbookApp = true;
    * router scrolls the previous page exactly as on any «back»: the
    * animation moves the column, never the scroll position.
    */
+  var BACK_ZONE = 0.1; // a swipe right starting left of this share of the width goes back, any other opens the menu
   var SWIPE_MIN_PX = 60;
   var SWIPE_MAX_MS = 600;
   var LOCK_PX = 10;
@@ -598,7 +599,7 @@ window.CookbookApp = true;
     if (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (scrollsSideways(target)) return;
     var x = e.touches[0].clientX;
-    var mode = document.body.classList.contains('nav-open') ? 'close' : x < window.innerWidth / 4 ? 'back' : wide.matches ? null : 'menu';
+    var mode = document.body.classList.contains('nav-open') ? 'close' : x < BACK_ZONE * window.innerWidth ? 'back' : wide.matches ? null : 'menu';
     if (!mode) return;
     swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0 };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });

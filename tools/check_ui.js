@@ -9,7 +9,7 @@
  * replaced slot, a remake, a new plan), opens the shopping list of one
  * recipe (portions, a remake, nothing stored, the same list and shared text
  * as a set holding only that dish), swipes (back from the left
- * quarter, the menu from further right, closing it, vertical moves, a
+ * 10 %, the menu from further right, closing it, vertical moves, a
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
  * page dragged by the «back» swipe (springing back under 30 %, sliding out
@@ -1226,22 +1226,27 @@ let backs = 0;
 window.history.back = () => {
   backs += 1;
 };
-const quarter = window.innerWidth / 4;
-swipeOn(main, [quarter - 10, 300], [quarter + 150, 310]);
-expect(backs === 0 && !menuOpen(), 'on the first page of a visit a swipe right from the left quarter does nothing');
+const zone = window.innerWidth / 10; // the left 10 %: «back»; from there on, the menu
+swipeOn(main, [zone - 10, 300], [zone + 150, 310]);
+expect(backs === 0 && !menuOpen(), 'on the first page of a visit a swipe right from the left 10 % does nothing');
 go('#/recipes');
-swipeOn(main, [quarter - 10, 300], [quarter + 150, 310]);
-expect(backs === 1 && !menuOpen(), `a swipe right from x < 25 % of the width goes back and does not open the menu (x = ${quarter - 10} of ${window.innerWidth})`);
-swipeOn(main, [quarter, 300], [quarter + 150, 310]);
-expect(menuOpen() && backs === 1, 'a swipe right from x ≥ 25 % opens the menu');
-swipeOn(doc.getElementById('scrim'), [quarter + 200, 300], [quarter + 20, 300]);
+swipeOn(main, [zone - 10, 300], [zone + 150, 310]);
+expect(backs === 1 && !menuOpen(), `a swipe right from x < 10 % of the width goes back and does not open the menu (x = ${zone - 10} of ${window.innerWidth})`);
+swipeOn(main, [zone, 300], [zone + 150, 310]);
+expect(menuOpen() && backs === 1, 'a swipe right from x = 10 % opens the menu');
+click(doc.getElementById('scrim'));
+swipeOn(main, [window.innerWidth * 0.08, 300], [window.innerWidth * 0.08 + 150, 310]);
+expect(backs === 2 && !menuOpen(), `a swipe right from 8 % of the width goes back (x = ${window.innerWidth * 0.08})`);
+swipeOn(main, [window.innerWidth * 0.12, 300], [window.innerWidth * 0.12 + 150, 310]);
+expect(menuOpen() && backs === 2, `a swipe right from 12 % of the width opens the menu, though it is inside the left quarter (x = ${window.innerWidth * 0.12})`);
+swipeOn(doc.getElementById('scrim'), [zone + 200, 300], [zone + 20, 300]);
 expect(!menuOpen(), 'a swipe left closes the open menu');
-swipeOn(main, [quarter + 50, 100], [quarter + 130, 400]);
-swipeOn(main, [quarter - 10, 100], [quarter + 60, 400]);
-expect(!menuOpen() && backs === 1, 'a mostly vertical swipe neither opens the menu nor goes back');
-swipeOn(main, [quarter + 50, 300], [quarter + 90, 300]);
+swipeOn(main, [zone + 50, 100], [zone + 130, 400]);
+swipeOn(main, [zone - 10, 100], [zone + 60, 400]);
+expect(!menuOpen() && backs === 2, 'a mostly vertical swipe neither opens the menu nor goes back');
+swipeOn(main, [zone + 50, 300], [zone + 90, 300]);
 expect(!menuOpen(), 'a move shorter than 60 px is not a swipe');
-swipeOn(doc.getElementById('rc-search'), [quarter + 10, 60], [quarter + 200, 60]);
+swipeOn(doc.getElementById('rc-search'), [zone + 10, 60], [zone + 200, 60]);
 expect(!menuOpen(), 'a swipe that starts in a text field is left to the field');
 go('#/r/lasagna');
 await settle();
@@ -1250,11 +1255,11 @@ Object.defineProperty(wrap, 'scrollWidth', { configurable: true, value: 900 });
 Object.defineProperty(wrap, 'clientWidth', { configurable: true, value: 300 });
 if (window.getComputedStyle(wrap).overflowX !== 'auto') wrap.style.overflowX = 'auto'; // jsdom may not apply styles.css
 const cell = wrap.querySelector('td');
-swipeOn(cell, [quarter + 10, 300], [quarter + 200, 300]);
-swipeOn(cell, [quarter - 10, 300], [quarter + 200, 300]);
-expect(!menuOpen() && backs === 1, 'a swipe that starts in a horizontally scrollable table does nothing');
+swipeOn(cell, [zone + 10, 300], [zone + 200, 300]);
+swipeOn(cell, [zone - 10, 300], [zone + 200, 300]);
+expect(!menuOpen() && backs === 2, 'a swipe that starts in a horizontally scrollable table does nothing');
 click(main.querySelector('[data-act="add-to-plan"]'));
-swipeOn(doc.querySelector('.dialog-scrim'), [quarter + 10, 300], [quarter + 200, 300]);
+swipeOn(doc.querySelector('.dialog-scrim'), [zone + 10, 300], [zone + 200, 300]);
 expect(!menuOpen() && !!doc.querySelector('.dialog-scrim'), 'swipes are off while a dialog is open');
 click(doc.querySelector('.dialog-scrim [data-act="cancel"]'));
 
@@ -1292,7 +1297,7 @@ async function drag(target, points, ms, hold = () => {}) {
 const sidebarEl = doc.getElementById('sidebar');
 const DRAWER_W = 300; // min(80vw, 300px) of the 1024 px test window
 const dragX = (x0, ...dxs) => [[x0, 300], ...dxs.map((dx) => [x0 + dx, 302])];
-const x0 = quarter + 20;
+const x0 = zone + 20;
 go('#/recipes');
 await frame(); // jsdom's own hashchange of go() routes again (and closes the menu) on a later task
 let midDrag = '';
@@ -1322,10 +1327,10 @@ preventedMove = await drag(main, [[x0, 300], [x0 + 2, 315], [x0 + 150, 320]], 50
   midDrag = sidebarEl.style.transform;
 });
 expect(!menuOpen() && !preventedMove && midDrag === '', 'a touch that first moves down is a scroll: nothing follows it and no move is cancelled');
-await drag(main, dragX(quarter - 10, 40, 80), 100, () => {
+await drag(main, dragX(zone - 10, 40, 80), 100, () => {
   midDrag = sidebarEl.style.transform;
 });
-expect(!menuOpen() && midDrag === '', 'a drag from the left quarter does not move the menu');
+expect(!menuOpen() && midDrag === '', 'a drag from the left 10 % does not move the menu');
 
 await boot({}, null, { reducedMotion: true });
 go('#/recipes');
@@ -1357,13 +1362,13 @@ go('#/recipes');
 await frame();
 go('#/r/lasagna');
 await frame();
-const edge = quarter - 10 - 200; // well inside the left quarter
+const edge = Math.round(window.innerWidth * 0.045); // well inside the left 10 %
 let midPage = '';
 preventedMove = await drag(main, dragX(edge, 100, 200), 100, () => {
   midPage = pageAt();
 });
 expect(midPage === 'translateX(200px) 1 true' && preventedMove && sidebarEl.style.transform === '',
-  `the page follows a slow drag right from the left quarter with a shadow (page-drag), the menu stays put, the page does not scroll (${midPage})`);
+  `the page follows a slow drag right from the left 10 % with a shadow (page-drag), the menu stays put, the page does not scroll (${midPage})`);
 await pageRests();
 expect(pageBacks === 0 && h1() === titleOf('lasagna'), `released at 200 px (under 30 % of ${window.innerWidth}) without speed, the page springs back and stays`);
 scrolls = [];
@@ -1413,7 +1418,7 @@ midPage = '';
 preventedMove = await drag(doc.getElementById('main'), dragX(edge, 60, 120), 50, () => {
   midPage = doc.querySelector('.main-col').style.transform + doc.body.classList.contains('page-drag');
 });
-expect(calmBacks === 1 && midPage === 'false' && !preventedMove, 'reduced motion: the page does not move, a quick swipe right from the left quarter goes back at once');
+expect(calmBacks === 1 && midPage === 'false' && !preventedMove, 'reduced motion: the page does not move, a quick swipe right from the left 10 % goes back at once');
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');
