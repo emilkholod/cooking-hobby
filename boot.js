@@ -13,8 +13,8 @@
  *    that order, each checked by the global it defines (app.js renders the
  *    site as soon as it runs).
  * 3. Page chunks (data/pages/<name>.json: the HTML of recipe pages, prep
- *    plans, «Основы», «Запасной план») are fetched on demand by loadChunk,
- *    checked the same way and parsed.
+ *    plans, «Основы») are fetched on demand by loadChunk, checked the same
+ *    way and parsed.
  * A file that fails its check is fetched once more past every cache; if it
  * fails again the page says «Данные сайта загрузились не полностью» with an
  * «Обновить сайт» button. SHA-256 needs crypto.subtle, which browsers give
@@ -36,7 +36,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-15-fc6ad4';
+  var APP_VERSION = '2026-12-15-f26d9d';
   var MESSAGE = 'Данные сайта загрузились не полностью. Нажмите «Обновить сайт».';
   var NEWER_MESSAGE = 'Вышла новая версия сайта. Нажмите «Обновить сайт».';
   var STATUS_TEXT = {

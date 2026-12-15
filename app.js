@@ -1,6 +1,6 @@
 /*
  * Cooking site UI: hash router, pages (my plans, one plan, planner, shopping
- * list, recipes, the shopping list of one recipe, weeks, reserve, basics),
+ * list, recipes, the shopping list of one recipe, weeks, basics),
  * the dish picker, the «Добавить в план» dialog of a recipe page and the
  * drawer.
  * boot.js loads this file last, once the data has passed its checks: the
@@ -870,7 +870,7 @@ window.CookbookApp = true;
       return;
     } else if (page === 'r' && byId[parts[1]]) {
       var r = byId[parts[1]];
-      nav = r.kind === 'reserve' ? 'reserve' : 'recipes';
+      nav = 'recipes';
       if (parts[2] === 'shop') {
         title = 'Список покупок';
         renderRecipeShop(r);
@@ -883,9 +883,8 @@ window.CookbookApp = true;
       title = 'Неделя ' + parts[1];
       renderWeek(parts[1], parts[2] === 'prep');
     } else if (page === 'reserve') {
-      nav = 'reserve';
-      title = 'Запасной план';
-      renderDoc('Запасной план', 'reserve', false, null);
+      replaceHash('#/recipes'); // bookmarks and history entries of an early release point here
+      return;
     } else if (page === 'basics') {
       nav = 'basics';
       title = 'Основы';
@@ -1856,7 +1855,7 @@ window.CookbookApp = true;
     r.types.forEach(function (t) {
       html.push('<span class="tag">' + esc(TYPE_LABEL[t]) + '</span>');
     });
-    html.push('<span class="tag">' + (r.kind === 'reserve' ? 'Запасной план' : 'в меню: ' + MEAL_LABEL[r.meal].toLowerCase() + ' дня ' + r.day) + '</span>');
+    if (r.kind === 'calendar') html.push('<span class="tag">в меню: ' + MEAL_LABEL[r.meal].toLowerCase() + ' дня ' + r.day + '</span>');
     if (r.remakeOf) html.push('<span class="tag">' + REMAKE_BADGE + '</span>');
     if (r.level) html.push('<span class="tag">уровень ' + esc(r.level) + '</span>');
     if (r.time) html.push('<span class="tag">' + esc(r.time) + '</span>');
@@ -1868,12 +1867,10 @@ window.CookbookApp = true;
       var week = weekOfDay(r.day);
       if (r.meal === 'lunch' && r.day === 15) week = 3;
       links.push('<a href="#/week/' + week + '">Неделя ' + week + '</a>');
-    } else {
-      links.push('<a href="#/reserve">Запасной план</a>');
     }
     if (r.remakeOf && byId[r.remakeOf]) links.push('из ужина: <a href="#/r/' + r.remakeOf + '">' + esc(byId[r.remakeOf].title) + '</a>');
     if (r.pairedLunch && byId[r.pairedLunch]) links.push('запас пойдёт на: <a href="#/r/' + r.pairedLunch + '">' + esc(byId[r.pairedLunch].title) + '</a>');
-    html.push('<p class="small">' + links.join(' · ') + '</p>');
+    if (links.length) html.push('<p class="small">' + links.join(' · ') + '</p>');
     html.push(LOADING_HTML);
     html.push('</article>');
     main.innerHTML = html.join('');

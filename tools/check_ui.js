@@ -2,7 +2,9 @@
 /*
  * Headless walk through the UI with jsdom (needs the jsdom package): opens
  * every page, filters «Все рецепты» and the dish pickers by dish type (with
- * search inside a type, the reserve toggle and the greyed remakes), creates plans of both kinds («Неделя», «Набор блюд»), fills a
+ * search inside a type, reserve dishes listed with the menu ones and no
+ * section of their own — no sidebar item, #/reserve landing on «Все
+ * рецепты», no reserve mark on their pages — the greyed remakes), creates plans of both kinds («Неделя», «Набор блюд»), fills a
  * week from the menu, picks dishes through the picker, ticks shopping lines,
  * switches, renames, copies and deletes plans, imports a shared link, adds
  * dishes from a recipe page through «Добавить в план» (sets, weeks, a
@@ -544,8 +546,9 @@ await boot();
 expect(window.CookbookBoot.status === 'ready' && !pageErrors.length && !consoleErrors.length,
   `the site starts without errors${pageErrors.concat(consoleErrors).length ? ': ' + pageErrors.concat(consoleErrors).join('; ') : ''}`);
 const navLabels = [...doc.querySelectorAll('.nav a')].map((a) => a.textContent);
-expect(navLabels.join(' / ') === 'Мои планы / Планировщик / Все рецепты / Неделя 1 / Неделя 2 / Неделя 3 / Неделя 4 / Запасной план / Основы',
+expect(navLabels.join(' / ') === 'Мои планы / Планировщик / Все рецепты / Неделя 1 / Неделя 2 / Неделя 3 / Неделя 4 / Основы',
   `sidebar order: ${navLabels.join(' / ')}`);
+expect(!doc.getElementById('sidebar').textContent.includes('Запасной план'), 'the sidebar has no «Запасной план»');
 expect(main.textContent.includes('Планов пока нет') && !doc.getElementById('create-form').hidden, 'start page without plans shows «Мои планы» with the create form open');
 const kindRadios = [...doc.querySelectorAll('#create-form input[name="kind"]')];
 const newSetDefault = window.PlannerCore.emptySet(new Date());
@@ -635,6 +638,10 @@ expect(!doc.getElementById('rc-reserve') && !main.textContent.includes('запа
   'no «из запасного плана» toggle and no reserve mark in the list');
 click(main.querySelector('[data-filter="all"]'));
 expect(main.querySelectorAll('.list a.row').length === 112, '«Все» shows every card');
+const reserveCards = allRecipes.filter((r) => r.kind === 'reserve');
+const listedReserve = rowRecipes(main).filter((r) => r.kind === 'reserve');
+expect(reserveCards.length === 27 && listedReserve.length === reserveCards.length,
+  `«Все рецепты» lists every reserve card (${listedReserve.length} of ${reserveCards.length})`);
 checkSearchClear(search, '«Все рецепты»', () => rowRecipes(main).length);
 expect(JSON.parse(window.localStorage.getItem('cookbook.ui.v1')).query === '', 'the cleared query is remembered as empty');
 expect(/width: 44px/.test(rule('.search-clear')) && /height: 44px/.test(rule('.search-clear')) && css.includes('\n.search-clear[hidden] { display: none; }') &&
@@ -670,8 +677,16 @@ go('#/basics/4-хранение');
 await settle();
 expect(!!doc.getElementById('4-хранение'), 'basics anchor exists');
 go('#/reserve');
+await until(() => window.location.hash === '#/recipes' && h1() === 'Все рецепты', '«Все рецепты» after #/reserve');
+expect(window.location.hash === '#/recipes' && h1() === 'Все рецепты' && doc.querySelector('.nav a.active').dataset.nav === 'recipes',
+  `an old #/reserve address lands on «Все рецепты» (${window.location.hash}, ${h1()})`);
+go('#/r/lasagna');
 await settle();
-expect(main.querySelectorAll('a[href^="#/r/"]').length >= 26, 'reserve page links to cards');
+const reserveTags = [...main.querySelectorAll('.meta .tag')].map((t) => t.textContent);
+expect(!main.textContent.includes('Запасной план') && !main.querySelector('a[href="#/reserve"]') &&
+  !reserveTags.some((t) => t.startsWith('в меню')) && doc.querySelector('.nav a.active').dataset.nav === 'recipes',
+  `a reserve card's page says nothing of «Запасной план» and highlights «Все рецепты» (${reserveTags.join(' | ')})`);
+expect(![...main.querySelectorAll('p.small')].some((p) => !p.textContent.trim()), 'a reserve card\'s page leaves no empty link line');
 
 // ------------------------------------------------------------ week plan
 go('#/planner');

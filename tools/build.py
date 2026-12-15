@@ -2,7 +2,8 @@
 """Build the cooking site data from the Markdown notes.
 
 Reads the recipe cards (recipes/, reserve/), the menus, the weekly prep
-plans, basics.md and reserve.md from the folder above site/, and writes
+plans, basics.md and reserve.md (only the group, level and time of the
+reserve cards) from the folder above site/, and writes
 site/data/recipes.js (recipe metadata with the dish types assigned in
 tools/dish_types.json, normalised ingredient rows, the renamed card ids of
 tools/renames.json and the site version), the pre-rendered HTML of every
@@ -92,7 +93,7 @@ BOOT_VERSION_LINE = re.compile(r"^  var APP_VERSION = '[^']*';$", re.MULTILINE)
 # 300 KB one. data/recipes.js holds what lists, search and the planner need;
 # the pre-rendered HTML of the pages sits in a few JSON chunks under
 # data/pages/, fetched when a page is opened: one per menu week (its recipe
-# pages and its prep plan), one for the reserve plan and its cards, one for
+# pages and its prep plan), one for the pages of the reserve cards, one for
 # «Основы». data/manifest.json lists the byte length and SHA-256 of every
 # data file; boot.js and sw.js check each file against it before using or
 # caching it.
@@ -311,9 +312,9 @@ def split_pages(data: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Move the pre-rendered HTML out of `data` into page chunks; return them by chunk name.
 
     Each recipe gets `page`, the chunk holding its {head, html, sources,
-    leftoverHtml}; `docs` maps every other page (prep-<n>, basics, reserve)
-    to its chunk. A menu card goes with its week (days 0–6, 7–13, 14–20,
-    21–27), a reserve card with the reserve plan.
+    leftoverHtml}; `docs` maps every other page (prep-<n>, basics) to its
+    chunk. A menu card goes with its week (days 0–6, 7–13, 14–20, 21–27),
+    a reserve card with the other reserve cards.
     """
     chunks: dict[str, dict[str, Any]] = {}
 
@@ -394,7 +395,7 @@ class Links:
         if match:
             return f'#/week/{match.group(1)}/prep'
         if stem == 'reserve':
-            return '#/reserve'
+            return '#/recipes'  # reserve.md is not published; its dishes are listed with every other card
         return None  # README, ideas, authoring notes are not published
 
 
@@ -919,7 +920,6 @@ def build(dump_names: str | None = None) -> int:
 
     pages = {
         'basics': render_doc('basics.md', redactions, links),
-        'reserve': render_doc('reserve.md', redactions, links),
     }
     for n in range(1, 5):
         weeks[n]['prep'] = render_doc(f'week-{n}-prep.md', redactions, links)['html']
