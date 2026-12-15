@@ -15,6 +15,7 @@
   --today: #fff8d6;
   --topbar-h: 52px;
   --sidebar-w: 240px;
+  --safe-left: env(safe-area-inset-left, 0px); /* read by app.js: the «back» swipe zone starts past it */
   color-scheme: light dark;
 }
 

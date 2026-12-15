@@ -9,7 +9,7 @@
  * replaced slot, a remake, a new plan), opens the shopping list of one
  * recipe (portions, a remake, nothing stored, the same list and shared text
  * as a set holding only that dish), swipes (back from the left
- * 10 %, the menu from further right, closing it, vertical moves, a
+ * edge (20 px), the menu from further right, closing it, vertical moves, a
  * scrollable table, a field, a dialog), the menu dragged with the finger
  * (released short of or past 35 %, flings, a scroll, reduced motion), the
  * page dragged by the «back» swipe (springing back under 30 %, sliding out
@@ -1229,21 +1229,33 @@ window.history.back = () => {
   backs += 1;
   window.dispatchEvent(new window.PopStateEvent('popstate', { state: null })); // the browser reports the move back
 };
-const zone = window.innerWidth / 10; // the left 10 %: «back»; from there on, the menu
+const zone = 20; // the «back» strip along the left edge, in CSS px; from there on, the menu
 swipeOn(main, [zone - 10, 300], [zone + 150, 310]);
-expect(backs === 0 && !menuOpen(), 'on the first page of a visit a swipe right from the left 10 % does nothing');
+expect(backs === 0 && !menuOpen(), 'on the first page of a visit a swipe right from the left edge does nothing');
 go('#/recipes');
 swipeOn(main, [zone - 10, 300], [zone + 150, 310]);
-expect(backs === 1 && !menuOpen(), `a swipe right from x < 10 % of the width goes back and does not open the menu (x = ${zone - 10} of ${window.innerWidth})`);
+expect(backs === 1 && !menuOpen(), `a swipe right from x < 20 px goes back and does not open the menu (x = ${zone - 10})`);
 swipeOn(main, [zone, 300], [zone + 150, 310]);
-expect(menuOpen() && backs === 1, 'a swipe right from x = 10 % opens the menu');
+expect(menuOpen() && backs === 1, 'a swipe right from x = 20 px opens the menu');
 click(doc.getElementById('scrim'));
-swipeOn(main, [window.innerWidth * 0.08, 300], [window.innerWidth * 0.08 + 150, 310]);
-expect(backs === 2 && !menuOpen(), `a swipe right from 8 % of the width goes back (x = ${window.innerWidth * 0.08})`);
-swipeOn(main, [window.innerWidth * 0.12, 300], [window.innerWidth * 0.12 + 150, 310]);
-expect(menuOpen() && backs === 2, `a swipe right from 12 % of the width opens the menu, though it is inside the left quarter (x = ${window.innerWidth * 0.12})`);
+swipeOn(main, [8, 300], [158, 310]);
+expect(backs === 2 && !menuOpen(), 'a swipe right from 8 px goes back');
+swipeOn(main, [30, 300], [180, 310]);
+expect(menuOpen() && backs === 2, 'a swipe right from 30 px opens the menu');
 swipeOn(doc.getElementById('scrim'), [zone + 200, 300], [zone + 20, 300]);
 expect(!menuOpen(), 'a swipe left closes the open menu');
+let forwards = 0;
+window.history.forward = () => {
+  forwards += 1;
+};
+window.history.go = () => {
+  forwards += 1;
+};
+const hashBeforeLeft = window.location.hash;
+swipeOn(main, [30 + 200, 300], [30, 305]);
+swipeOn(main, [700, 300], [300, 305]);
+expect(forwards === 0 && backs === 2 && !menuOpen() && window.location.hash === hashBeforeLeft,
+  `with the menu closed a swipe left does nothing: no forward, no back, no menu (${forwards} forward calls, hash ${window.location.hash})`);
 swipeOn(main, [zone + 50, 100], [zone + 130, 400]);
 swipeOn(main, [zone - 10, 100], [zone + 60, 400]);
 expect(!menuOpen() && backs === 2, 'a mostly vertical swipe neither opens the menu nor goes back');
@@ -1333,7 +1345,12 @@ expect(!menuOpen() && !preventedMove && midDrag === '', 'a touch that first move
 await drag(main, dragX(zone - 10, 40, 80), 100, () => {
   midDrag = sidebarEl.style.transform;
 });
-expect(!menuOpen() && midDrag === '', 'a drag from the left 10 % does not move the menu');
+expect(!menuOpen() && midDrag === '', 'a drag from the «back» strip does not move the menu');
+const hashBeforeFlick = window.location.hash;
+await drag(main, dragX(500, -40, -120, -260), 16);
+await drag(main, dragX(8, -4, -8), 16);
+expect(forwards === 0 && !menuOpen() && window.location.hash === hashBeforeFlick && sidebarEl.style.transform === '',
+  `with the menu closed a flick left, from the middle or from the left edge, does nothing: no forward, no menu (${forwards} forward calls)`);
 
 await boot({}, null, { reducedMotion: true });
 go('#/recipes');
@@ -1365,13 +1382,13 @@ go('#/recipes');
 await frame();
 go('#/r/lasagna');
 await frame();
-const edge = Math.round(window.innerWidth * 0.045); // well inside the left 10 %
+const edge = 8; // well inside the «back» strip
 let midPage = '';
 preventedMove = await drag(main, dragX(edge, 100, 200), 100, () => {
   midPage = pageAt();
 });
 expect(midPage === 'translateX(200px) 1 true' && preventedMove && sidebarEl.style.transform === '',
-  `the page follows a slow drag right from the left 10 % with a shadow (page-drag), the menu stays put, the page does not scroll (${midPage})`);
+  `the page follows a slow drag right from the left edge with a shadow (page-drag), the menu stays put, the page does not scroll (${midPage})`);
 await pageRests();
 expect(pageBacks === 0 && h1() === titleOf('lasagna'), `released at 200 px (under 30 % of ${window.innerWidth}) without speed, the page springs back and stays`);
 scrolls = [];
@@ -1502,7 +1519,7 @@ midPage = '';
 preventedMove = await drag(doc.getElementById('main'), dragX(edge, 60, 120), 50, () => {
   midPage = doc.querySelector('.main-col').style.transform + doc.body.classList.contains('page-drag');
 });
-expect(calmBacks === 1 && midPage === 'false' && !preventedMove, 'reduced motion: the page does not move, a quick swipe right from the left 10 % goes back at once');
+expect(calmBacks === 1 && midPage === 'false' && !preventedMove, 'reduced motion: the page does not move, a quick swipe right from the left edge goes back at once');
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');

@@ -388,9 +388,11 @@ window.CookbookApp = true;
   /*
    * Horizontal swipes on a touch screen. The home-screen app has no
    * edge-swipe «back» of its own (a Safari tab has), so a swipe right that
-   * starts in the left BACK_ZONE of the screen goes back to the previous page
-   * of the app; one that starts further right opens the menu (narrow
-   * screens, where it is a drawer), and a swipe left closes it. Touches on
+   * starts within BACK_EDGE_PX of the left edge (past the safe area of a
+   * notch) goes back to the previous page of the app; one that starts further
+   * right opens the menu (narrow screens, where it is a drawer), and a swipe
+   * left closes it. A swipe left with the menu closed does nothing: the site
+   * never goes forward. Touches on
    * fields, inside something that scrolls sideways, or while the picker, a
    * dialog or the update screen is up are left to the page.
    *
@@ -420,7 +422,7 @@ window.CookbookApp = true;
    * its page, and not when a navigation came in while the finger was down —
    * the browser's own «back», say — since that one already went back.
    */
-  var BACK_ZONE = 0.1; // a swipe right starting left of this share of the width goes back, any other opens the menu
+  var BACK_EDGE_PX = 20; // a swipe right starting this close to the left edge goes back, any other opens the menu
   var SWIPE_MIN_PX = 60;
   var SWIPE_MAX_MS = 600;
   var LOCK_PX = 10;
@@ -608,6 +610,12 @@ window.CookbookApp = true;
     }
   }
 
+  /** The left safe-area inset in px (a notch in landscape), read from --safe-left of styles.css; 0 without one. */
+  function safeLeft() {
+    var inset = parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--safe-left'));
+    return inset > 0 ? inset : 0;
+  }
+
   /** True when `el` or an ancestor can scroll sideways: a wide table, a row of chips. */
   function scrollsSideways(el) {
     for (; el && el.nodeType === 1 && el !== document.body; el = el.parentElement) {
@@ -640,7 +648,7 @@ window.CookbookApp = true;
     if (target.closest && target.closest('input, textarea, select, [contenteditable="true"]')) return;
     if (scrollsSideways(target)) return;
     var x = e.touches[0].clientX;
-    var mode = document.body.classList.contains('nav-open') ? 'close' : x < BACK_ZONE * window.innerWidth ? 'back' : wide.matches ? null : 'menu';
+    var mode = document.body.classList.contains('nav-open') ? 'close' : x < BACK_EDGE_PX + safeLeft() ? 'back' : wide.matches ? null : 'menu';
     if (!mode) return;
     swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });
