@@ -515,6 +515,9 @@ expect(kindRadios.map((r) => r.value + (r.checked ? '*' : '')).join() === 'set*,
   doc.getElementById('create-form').elements.date.value === newSetDefault.date &&
   doc.getElementById('create-form').elements.name.placeholder === window.PlannerCore.defaultName(newSetDefault),
   `the create form preselects «Набор блюд» with its cooking day, «Неделя» is the second choice (${kindRadios.map((r) => r.value + (r.checked ? '*' : '')).join()})`);
+/** The fields of the create form in screen order: «name,kind,kind,date» is Название, Что планируем, the date. */
+const formOrder = () => [...doc.querySelectorAll('#create-form input')].map((i) => i.name).join();
+expect(formOrder() === 'name,kind,kind,date', `the create form asks for the name first, then the kind, then the date (${formOrder()})`);
 expect(store() && store().schema === 2 && store().plans.length === 0, 'first visit writes an empty envelope');
 
 // ------------------------------------------------------------ sidebar footer: version and self-check
@@ -621,7 +624,8 @@ expect(main.querySelectorAll('a[href^="#/r/"]').length >= 26, 'reserve page link
 // ------------------------------------------------------------ week plan
 go('#/planner');
 expect(main.textContent.includes('Плана пока нет') && !!doc.getElementById('create-form') &&
-  doc.querySelector('#create-form input[name="kind"]:checked').value === 'set', 'planner without a plan offers to create one, a set preselected');
+  doc.querySelector('#create-form input[name="kind"]:checked').value === 'set' && formOrder() === 'name,kind,kind,date',
+  'planner without a plan offers to create one, a set preselected, name, kind and date in that order');
 createPlan('week', '2026-12-13', '');
 expect(store().plans.length === 1 && current().name === 'Неделя с 13 дек.' && current().kind === 'week', `week created with the default name (${current().name})`);
 expect(!!doc.getElementById('pl-start') && !!doc.getElementById('plan-switch'), 'planner of the week opens with the plan switcher');

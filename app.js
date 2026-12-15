@@ -788,11 +788,12 @@ window.CookbookApp = true;
     });
   }
 
-  /** Form that creates a plan: kind (a set unless the user picks the week), cooking day / first day, name. */
+  /** Form that creates a plan: name, kind (a set unless the user picks the week), cooking day / first day. */
   function createFormHtml(open) {
     var set = Core.emptySet(new Date());
     return '<form class="create-form" id="create-form"' + (open ? '' : ' hidden') + '>' +
       '<h2>Новый план</h2>' +
+      '<div class="fields"><label class="field">Название<input type="text" name="name" maxlength="60" autocomplete="off" placeholder="' + esc(Core.defaultName(set)) + '"></label></div>' +
       '<fieldset class="kinds"><legend class="muted">Что планируем</legend>' +
       '<label class="kind"><input type="radio" name="kind" value="set" checked>' +
       '<span><span class="row-title">Набор блюд</span><span class="row-sub">праздник или выходные: блюда на один день, закупка накануне</span></span></label>' +
@@ -800,7 +801,6 @@ window.CookbookApp = true;
       '<span><span class="row-title">Неделя</span><span class="row-sub">семь дней: завтрак, обед и ужин, закупки по неделе</span></span></label>' +
       '</fieldset><div class="fields">' +
       '<label class="field"><span id="cf-date-label">День готовки</span><input type="date" name="date" value="' + esc(set.date) + '"></label>' +
-      '<label class="field">Название<input type="text" name="name" maxlength="60" autocomplete="off" placeholder="' + esc(Core.defaultName(set)) + '"></label>' +
       '</div><div class="btn-row"><button class="btn primary" type="submit">Создать план</button>' +
       (open ? '' : '<button class="btn" type="button" data-act="cancel-create">Отмена</button>') + '</div></form>';
   }
