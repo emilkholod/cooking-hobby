@@ -375,13 +375,24 @@ window.CookbookApp = true;
   // The menu button and the scrim are wired by boot.js, so they work before this file has arrived.
   var wide = window.matchMedia('(min-width: 900px)');
   var sidebar = document.getElementById('sidebar');
+  var tocDrawer = document.getElementById('toc-drawer'); // «Содержание», see its section below
   var setDrawer = Boot.setDrawer;
+  var setToc = Boot.setToc;
+
+  /** Open or close drawer `panel`: the menu (sidebar) or «Содержание» (tocDrawer). */
+  function showPanel(panel, open) {
+    if (panel === tocDrawer) setToc(open);
+    else setDrawer(open);
+  }
 
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
       if (document.querySelector('.dialog-scrim')) closeDialog();
       else if (document.querySelector('.picker')) closePicker();
-      else setDrawer(false);
+      else {
+        setDrawer(false);
+        setToc(false);
+      }
     }
   });
 
@@ -389,9 +400,10 @@ window.CookbookApp = true;
    * Horizontal swipes on a touch screen. A swipe right that starts within
    * BACK_EDGE_PX of the left edge (past the safe area of a notch) goes back
    * to the previous page of the app; one that starts further right opens the
-   * menu (narrow screens, where it is a drawer), and a swipe left closes it.
-   * A swipe left with the menu closed does nothing: the site never goes
-   * forward. Touches on fields, inside something that scrolls sideways, or
+   * menu (narrow screens, where it is a drawer), and a swipe left closes it —
+   * or «Содержание», the other drawer, which no swipe opens. A swipe left
+   * with both drawers closed does nothing: the site never goes forward.
+   * Touches on fields, inside something that scrolls sideways, or
    * while the picker, a dialog or the update screen is up are left to the
    * page.
    *
@@ -410,12 +422,13 @@ window.CookbookApp = true;
    * also cancels the touch's click and its scroll, and a claimed touch that
    * ends where it started is clicked by hand (clickClaimed). A touch in the
    * right strip starts no gesture of the site but the closing of an open
-   * menu.
+   * drawer.
    *
    * The menu follows the finger: once a touch has moved LOCK_PX and mostly
    * sideways in the menu's direction, it is a drag — the sidebar moves with
    * the finger (one transform per animation frame, no transition) and on
-   * release slides on to open or closed: open past MENU_SHARE of its width
+   * release slides on to open or closed — «Содержание» is closed the same
+   * way: open past MENU_SHARE of its width
    * or after a fling (FLING_PX_MS), else back. A touch that moves mostly
    * vertically first is a scroll and stays one. With reduced motion nothing
    * follows the finger: a quick, mostly horizontal swipe (SWIPE_MIN_PX
@@ -472,6 +485,7 @@ window.CookbookApp = true;
   /*
    * The current one-finger touch: where and when it started, the gesture it
    * can become (`mode`: 'menu' opens, 'close' closes, 'back' goes back),
+   * the drawer it opens or closes (`panel`: the open one, else the menu),
    * whether it is a drag yet (`locked`), or a scroll (`dropped`), the latest
    * sideways move `dx`, recent positions for the release speed, the
    * pending animation frame and navCount when it began.
@@ -586,12 +600,12 @@ window.CookbookApp = true;
     backPending = false;
   }
 
-  /** Width of the drawer, also when the page has not laid it out (a test page). */
-  function drawerWidth() {
-    return sidebar.getBoundingClientRect().width || Math.min(window.innerWidth * 0.8, 300);
+  /** Width of drawer `panel`, also when the page has not laid it out (a test page). */
+  function drawerWidth(panel) {
+    return panel.getBoundingClientRect().width || Math.min(window.innerWidth * 0.8, 300);
   }
 
-  /** Put the dragged panel — the menu, or the page for «back» — where the finger is now. */
+  /** Put the dragged panel — a drawer, or the page for «back» — where the finger is now. */
   function paintDrag(s) {
     if (s.mode === 'back') {
       var dx = Math.max(0, s.dx);
@@ -603,9 +617,9 @@ window.CookbookApp = true;
       placePages(Math.min(dx, window.innerWidth), 0);
       return;
     }
-    var w = drawerWidth();
+    var w = drawerWidth(s.panel);
     var pos = Math.max(0, Math.min(w, (s.mode === 'close' ? w : 0) + s.dx));
-    sidebar.style.transform = 'translateX(' + (pos - w) + 'px)';
+    s.panel.style.transform = 'translateX(' + (pos - w) + 'px)';
   }
 
   /** Speed (px/ms, positive to the right) of the last 100 ms before the finger left at `x`, `t`. */
@@ -638,7 +652,7 @@ window.CookbookApp = true;
         return;
       }
       s.locked = true;
-      if (s.mode !== 'back') document.body.classList.add('drawer-drag');
+      if (s.mode !== 'back') document.body.classList.add(s.panel === tocDrawer ? 'toc-drag' : 'drawer-drag');
     }
     if (e.cancelable) e.preventDefault();
     s.dx = dx;
@@ -660,10 +674,10 @@ window.CookbookApp = true;
   function finishDrag(s, dx, speed) {
     if (s.frame) window.cancelAnimationFrame(s.frame);
     var sign = s.mode === 'close' ? -1 : 1; // the gesture's direction
-    var span = s.mode === 'back' ? BACK_SHARE * window.innerWidth : MENU_SHARE * drawerWidth();
+    var span = s.mode === 'back' ? BACK_SHARE * window.innerWidth : MENU_SHARE * drawerWidth(s.panel);
     var done = Math.abs(speed) >= FLING_PX_MS ? sign * speed > 0 && sign * dx >= FLING_MIN_PX : sign * dx >= span;
     if (s.mode !== 'back') {
-      setDrawer(s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
+      showPanel(s.panel, s.mode === 'close' ? !done : done); // drops the inline position: the transition runs from there
     } else if (done && navDepth > 0 && !backPending && s.navCount === navCount) {
       var w = window.innerWidth;
       if (!under) openUnder();
@@ -681,7 +695,7 @@ window.CookbookApp = true;
   function quickSwipe(s, dx, dy, ms) {
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= 2 * Math.abs(dy) || ms > SWIPE_MAX_MS) return;
     if (s.mode === 'close') {
-      if (dx < 0) setDrawer(false);
+      if (dx < 0) showPanel(s.panel, false);
     } else if (s.mode === 'back') {
       if (dx > 0) goBack(s);
     } else if (dx > 0) {
@@ -729,7 +743,7 @@ window.CookbookApp = true;
     if (s && s.locked) {
       if (s.frame) window.cancelAnimationFrame(s.frame);
       if (s.mode === 'back') restPage();
-      else setDrawer(s.mode === 'close');
+      else showPanel(s.panel, s.mode === 'close');
     }
   }
 
@@ -769,9 +783,10 @@ window.CookbookApp = true;
     if (target.closest && target.closest(FIELDS)) return;
     if (scrollsSideways(target)) return;
     var x = e.touches[0].clientX;
-    var mode = document.body.classList.contains('nav-open') ? 'close' : inBackStrip(x) ? 'back' : wide.matches || inForwardStrip(x) ? null : 'menu';
+    var open = document.body.classList.contains('nav-open') ? sidebar : document.body.classList.contains('toc-open') ? tocDrawer : null;
+    var mode = open ? 'close' : inBackStrip(x) ? 'back' : wide.matches || inForwardStrip(x) ? null : 'menu';
     if (!mode) return;
-    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
+    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, panel: open || sidebar, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });
   }, { passive: false }); // claimEdge cancels it
 
@@ -870,6 +885,8 @@ window.CookbookApp = true;
     var anchor = null;
     closePicker();
     setDrawer(false);
+    setToc(false);
+    tocKind = null;
 
     if (page === '' || page === 'plan') {
       title = renderPlan(parts[1]) || title;
@@ -897,11 +914,13 @@ window.CookbookApp = true;
         renderRecipeShop(r);
       } else {
         title = r.title;
+        tocKind = 'doc';
         renderRecipe(r);
       }
     } else if (page === 'week' && DATA.weeks[parts[1]]) {
       nav = 'week' + parts[1];
       title = 'Неделя ' + parts[1];
+      tocKind = parts[2] === 'prep' ? 'doc' : 'days';
       renderWeek(parts[1], parts[2] === 'prep');
     } else if (page === 'reserve') {
       replaceHash('#/recipes'); // bookmarks and history entries of an early release point here
@@ -910,6 +929,7 @@ window.CookbookApp = true;
       nav = 'basics';
       title = 'Основы';
       anchor = parts[1] || null;
+      tocKind = 'doc';
       renderDoc('Основы', 'basics', true, anchor);
     } else {
       title = 'Не найдено';
@@ -926,6 +946,7 @@ window.CookbookApp = true;
     } else if (!main.querySelector('.day.today')) {
       window.scrollTo(0, 0);
     }
+    buildToc(); // a page that waits for its chunk has no headings yet: fillWhenLoaded builds it again
     if (landing) land();
   }
 
@@ -1968,9 +1989,10 @@ window.CookbookApp = true;
   /**
    * Fill `slot` with render(entry) once `promise` resolves, or with the
    * failure notice and its «Обновить сайт» button; `after` runs once the
-   * content is in. Nothing happens when the user has left the page meanwhile.
-   * A filled slot is marked with data-chunk, so boot.js can replace it with
-   * the failure notice when a background check finds that chunk broken.
+   * content is in, then «Содержание» reads the page's headings. Nothing
+   * happens when the user has left the page meanwhile. A filled slot is
+   * marked with data-chunk, so boot.js can replace it with the failure
+   * notice when a background check finds that chunk broken.
    */
   function fillWhenLoaded(slot, promise, render, after) {
     promise.then(function (entry) {
@@ -1979,6 +2001,7 @@ window.CookbookApp = true;
       slot.removeAttribute('data-loading');
       if (promise.chunk) slot.setAttribute('data-chunk', promise.chunk);
       if (after) after();
+      buildToc();
     }, function (error) {
       if (slot.isConnected) Boot.showLoadError(slot, error);
     });
@@ -2267,6 +2290,148 @@ window.CookbookApp = true;
       history.replaceState(history.state, '', a.getAttribute('href')); // keeps the depth of the swipe «back»
       target.scrollIntoView();
     }
+  });
+
+  // ------------------------------------------------------------ «Содержание»
+
+  /*
+   * «Содержание», the drawer with the sections of a text page: «Основы», a
+   * week's «Меню» (its days) and «Покупки и заготовки», a recipe. route()
+   * names the kind of page (tocKind) and buildToc reads the entries from the
+   * rendered headings — once more after a page chunk has filled the page
+   * (fillWhenLoaded). The top-level entries are the h2 headings, or the
+   * days' h3 on a week's menu; the h3 under an h2 are listed indented under
+   * it, shown under the active h2 only. A page with fewer than two
+   * top-level entries has no button.
+   *
+   * The active entry is the last one whose heading has reached the bottom
+   * of the sticky top bar plus SPY_MARGIN_PX, the first one at the top of
+   * the page. It is recomputed once per frame while the page scrolls, and
+   * the scroll listener is there only while a page with entries is shown.
+   * A tap on an entry closes the drawer and scrolls to the heading
+   * (styles.css stops it below the top bar) without touching the address or
+   * the history: the «back» swipe and its page copies count history
+   * entries. The drawer stands outside .page-view, so those copies never
+   * hold it.
+   */
+  var SPY_MARGIN_PX = 16;
+  var tocKind = null; // set by route(): 'doc' (h2 and h3), 'days' (a week's menu) or null (no contents)
+  var tocToggle = document.getElementById('toc-toggle');
+  var tocList = document.getElementById('toc-list');
+  var topbar = pageView.querySelector('.topbar');
+  /*
+   * The entries of the page shown, in page order: the heading, the element
+   * a tap scrolls to and the spy measures (`target`: the day's box on a
+   * week's menu), whether it is an h3 under an h2 (`sub`), the index of its
+   * top-level entry (`top`, its own for a top-level one) and its button.
+   */
+  var tocEntries = [];
+  var tocActive = -1; // index of the active entry
+  var spyFrame = 0;
+
+  /** Read the entries of the page shown from its headings and list them; the button shows with two top-level entries or more. */
+  function buildToc() {
+    var heads = tocKind ? main.querySelectorAll(tocKind === 'days' ? 'section.day > h3' : 'h2, h3') : [];
+    var top = -1;
+    var tops = 0;
+    tocEntries = [];
+    tocActive = -1;
+    Array.prototype.forEach.call(heads, function (h) {
+      var sub = tocKind === 'doc' && h.tagName === 'H3' && top >= 0;
+      if (!sub) {
+        top = tocEntries.length;
+        tops += 1;
+      }
+      tocEntries.push({ heading: h, target: tocKind === 'days' ? h.parentNode : h, sub: sub, top: top, link: null });
+    });
+    if (tops < 2) tocEntries = [];
+    var html = [];
+    tocEntries.forEach(function (e, i) {
+      var opensSub = !e.sub && tocEntries[i + 1] && tocEntries[i + 1].sub;
+      var closesSub = e.sub && !(tocEntries[i + 1] && tocEntries[i + 1].sub);
+      html.push('<li><button class="toc-link" type="button" data-entry="' + i + '">' + esc(e.heading.textContent.trim()) + '</button>' +
+        (opensSub ? '<ol class="toc-sub" hidden>' : '</li>') + (closesSub ? '</ol></li>' : ''));
+    });
+    tocList.innerHTML = html.join('');
+    Array.prototype.forEach.call(tocList.querySelectorAll('.toc-link'), function (link, i) {
+      tocEntries[i].link = link;
+    });
+    var tab = main.querySelector('.tabs .active');
+    document.getElementById('toc-page').textContent = document.getElementById('topbar-title').textContent + (tab ? ' · ' + tab.textContent : '');
+    tocToggle.hidden = !tocEntries.length;
+    if (tocEntries.length) {
+      window.addEventListener('scroll', onSpyScroll, { passive: true });
+      spyNow();
+    } else {
+      window.removeEventListener('scroll', onSpyScroll, { passive: true });
+      setToc(false);
+    }
+  }
+
+  function onSpyScroll() {
+    if (!spyFrame) spyFrame = window.requestAnimationFrame(spyNow);
+  }
+
+  /** Mark the entry the page is scrolled to as active. */
+  function spyNow() {
+    spyFrame = 0;
+    if (!tocEntries.length) return;
+    if (!tocEntries[0].target.isConnected) {
+      buildToc(); // the failure notice of a broken chunk took the page text's place
+      return;
+    }
+    var line = topbar.getBoundingClientRect().bottom + SPY_MARGIN_PX;
+    var at = 0;
+    tocEntries.forEach(function (e, i) {
+      if (e.target.getBoundingClientRect().top <= line) at = i;
+    });
+    markActive(at);
+  }
+
+  /** Make entry `i` the active one: it and its top-level entry are marked, only that entry's subsections are listed. */
+  function markActive(i) {
+    if (i === tocActive) return;
+    tocActive = i;
+    var top = tocEntries[i].top;
+    tocEntries.forEach(function (e, k) {
+      var on = k === i || k === top;
+      e.link.classList.toggle('active', on);
+      if (on) e.link.setAttribute('aria-current', 'location');
+      else e.link.removeAttribute('aria-current');
+    });
+    Array.prototype.forEach.call(tocList.querySelectorAll('.toc-sub'), function (list) {
+      list.hidden = list.parentNode !== tocEntries[top].link.parentNode;
+    });
+  }
+
+  /** Scroll the list of «Содержание» so that the active entry shows. */
+  function revealActive() {
+    var e = tocEntries[tocActive];
+    if (!e) return;
+    var top = e.link.offsetTop; // the list is the offset parent (styles.css)
+    var height = e.link.offsetHeight;
+    if (top < tocList.scrollTop || top + height > tocList.scrollTop + tocList.clientHeight) {
+      tocList.scrollTop = Math.max(0, top - (tocList.clientHeight - height) / 2);
+    }
+  }
+
+  tocToggle.addEventListener('click', function () {
+    if (document.body.classList.contains('toc-open')) {
+      setToc(false);
+      return;
+    }
+    spyNow();
+    if (!tocEntries.length) return;
+    setToc(true);
+    revealActive();
+  });
+
+  tocList.addEventListener('click', function (e) {
+    var link = e.target.closest('[data-entry]');
+    if (!link) return;
+    var entry = tocEntries[+link.getAttribute('data-entry')];
+    setToc(false);
+    if (entry && entry.target.isConnected) entry.target.scrollIntoView();
   });
 
   // ------------------------------------------------------------ start

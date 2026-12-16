@@ -36,7 +36,7 @@
 (function () {
   'use strict';
 
-  var APP_VERSION = '2026-12-15-69cfb7';
+  var APP_VERSION = '2026-12-16-d223fb';
   var MESSAGE = 'Данные сайта загрузились не полностью. Нажмите «Обновить сайт».';
   var NEWER_MESSAGE = 'Вышла новая версия сайта. Нажмите «Обновить сайт».';
   var STATUS_TEXT = {
@@ -68,6 +68,7 @@
     /** Per-viewer settings stored under UI_KEY: navCollapsed here, the recipe search and filter in app.js. */
     ui: readUi(),
     setDrawer: setDrawer,
+    setToc: setToc,
     toast: toast,
     showDialog: showDialog,
     closeDialog: closeDialog,
@@ -156,7 +157,8 @@
    * the menu button must not wait for the data files and app.js. The button
    * opens and closes the drawer on narrow screens and collapses the menu on
    * wide ones; a tap on the scrim and any change of the address close the
-   * drawer. app.js drives the same drawer through Boot.setDrawer.
+   * drawer — and «Содержание», which shares the scrim. app.js drives both
+   * drawers through Boot.setDrawer and Boot.setToc.
    */
   function readUi() {
     try {
@@ -175,13 +177,46 @@
     }
   }
 
-  /** Open or close the drawer of narrow screens; a drag of app.js leaves the menu's position inline, the class places it now. */
+  /*
+   * The drawers, by element id: the menu of narrow screens and «Содержание»
+   * of a text page (app.js fills and opens it). Each has the body class that
+   * opens it, the body class of a drag of app.js and its toggle button.
+   */
+  var DRAWERS = {
+    sidebar: { open: 'nav-open', drag: 'drawer-drag', toggle: 'nav-toggle' },
+    'toc-drawer': { open: 'toc-open', drag: 'toc-drag', toggle: 'toc-toggle' },
+  };
+
+  /** Put drawer `id` open or closed; a drag of app.js leaves its position inline, the class places it now. */
+  function placeDrawer(id, open) {
+    var drawer = DRAWERS[id];
+    document.body.classList.remove(drawer.drag);
+    document.getElementById(id).style.transform = '';
+    document.body.classList.toggle(drawer.open, open);
+    document.getElementById(drawer.toggle).setAttribute('aria-expanded', String(open));
+    if (id === 'toc-drawer') document.getElementById(id).toggleAttribute('inert', !open); // closed, its entries take no focus
+  }
+
+  /** Open or close drawer `id`. One drawer at a time: opening one closes the other; the scrim stands while either is open. */
+  function showDrawer(id, open) {
+    var anyOpen = open;
+    Object.keys(DRAWERS).forEach(function (other) {
+      if (other === id || !document.body.classList.contains(DRAWERS[other].open)) return;
+      if (open) placeDrawer(other, false);
+      else anyOpen = true;
+    });
+    placeDrawer(id, open);
+    document.getElementById('scrim').hidden = !anyOpen;
+  }
+
+  /** Open or close the menu drawer of narrow screens. */
   function setDrawer(open) {
-    document.body.classList.remove('drawer-drag');
-    document.getElementById('sidebar').style.transform = '';
-    document.body.classList.toggle('nav-open', open);
-    document.getElementById('scrim').hidden = !open;
-    document.getElementById('nav-toggle').setAttribute('aria-expanded', String(open));
+    showDrawer('sidebar', open);
+  }
+
+  /** Open or close «Содержание». */
+  function setToc(open) {
+    showDrawer('toc-drawer', open);
   }
 
   function bindMenu() {
@@ -203,9 +238,11 @@
     });
     document.getElementById('scrim').addEventListener('click', function () {
       setDrawer(false);
+      setToc(false);
     });
     window.addEventListener('hashchange', function () {
       setDrawer(false);
+      setToc(false);
     });
   }
 

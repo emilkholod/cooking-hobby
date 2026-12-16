@@ -25,6 +25,9 @@
       <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
     </button>
     <span class="topbar-title" id="topbar-title">Готовим дома</span>
+    <button class="icon-btn toc-toggle" id="toc-toggle" type="button" aria-label="Содержание" aria-controls="toc-drawer" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M9 6h12M9 12h12M9 18h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+    </button>
   </header>
   <div class="layout">
     <nav class="sidebar" id="sidebar" aria-label="Разделы">
@@ -59,6 +62,14 @@
   </div>
   </div>
   </div>
+  <!-- «Содержание» of a text page, filled by app.js; outside .page-view, so the page copies of the «back» swipe never hold it. -->
+  <nav class="toc-drawer" id="toc-drawer" aria-labelledby="toc-heading" inert>
+    <header class="toc-head">
+      <h2 class="toc-heading" id="toc-heading">Содержание</h2>
+      <p class="toc-page" id="toc-page"></p>
+    </header>
+    <ol class="toc-list" id="toc-list"></ol>
+  </nav>
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
   <noscript><p class="noscript">Для работы сайта нужен JavaScript.</p></noscript>
   <!-- boot.js loads and checks the data, then planner-core.js, storage-core.js and app.js. -->

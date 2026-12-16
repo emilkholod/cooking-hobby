@@ -26,7 +26,14 @@
  * copy and swapped in the next frame at the copy's scroll; the menu
  * untouched throughout; the system taking the touch over; an empty layer
  * after a reload; the rubber band of the first page, reduced motion; no
- * listener added twice), the
+ * listener added twice), «Содержание» (its button on «Основы», a week's
+ * menu and prep plan and a recipe only; the entries read from the headings,
+ * subsections under the active section only; the active entry following a
+ * simulated scroll, the open list scrolled to it; a tap scrolling to the
+ * heading with no history entry or hash change and closing the drawer; one
+ * drawer at a time; the scrim, Escape, a route change and a drag left
+ * closing it; a swipe right still opening the menu or going back; no drawer
+ * and no id in the kept page copy), the
  * «×» of every search field,
  * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
@@ -580,7 +587,8 @@ const dataStatus = doc.getElementById('data-status');
 expect(versionLine.nextElementSibling === dataStatus && dataStatus.textContent === 'Данные проверены ✓' && !dataStatus.classList.contains('bad'),
   `the self-check status stands under the version (${dataStatus.textContent})`);
 const css = fs.readFileSync(path.join(site, 'styles.css'), 'utf8');
-const rule = (selector) => (css.match(new RegExp('\\n' + selector.replace(/[.*]/g, '\\$&') + ' \\{([^}]*)\\}')) || ['', ''])[1];
+/** The declarations of the rule for `selector` in styles.css, also when it shares the rule with other selectors (`.a, .b {`). */
+const rule = (selector) => (css.match(new RegExp('\\n(?:[^{}\\n]*, )?' + selector.replace(/[.*]/g, '\\$&') + '(?:, [^{}\\n]*)? \\{([^}]*)\\}')) || ['', ''])[1];
 expect(/display: flex/.test(rule('.sidebar')) && /flex-direction: column/.test(rule('.sidebar')) && /overflow-y: auto/.test(rule('.nav')) &&
   /min-height: 0/.test(rule('.nav')) && /flex: none/.test(rule('.sidebar-foot')) && /safe-area-inset-bottom/.test(rule('.sidebar-foot')),
   'sidebar is a flex column: the nav list scrolls, the footer stays at the bottom above the safe area');
@@ -1733,6 +1741,206 @@ preventedMove = await drag(doc.getElementById('main'), dragX(edge, 60, 120), 50,
   midPage = doc.querySelector('.page-view').style.transform + doc.body.classList.contains('page-drag') + !!doc.querySelector('.page-under');
 });
 expect(calmBacks === 1 && midPage === 'falsefalse' && !preventedMove, 'reduced motion: the page does not move and nothing opens under it, a quick swipe right from the left edge goes back at once');
+
+// ------------------------------------------------------------ «Содержание»: the contents drawer of text pages
+await boot();
+let tocBacks = 0;
+window.history.back = () => {
+  tocBacks += 1;
+};
+const tocToggle = doc.getElementById('toc-toggle');
+const tocDrawer = doc.getElementById('toc-drawer');
+const tocOpen = () => doc.body.classList.contains('toc-open');
+/** Open `hash` and wait until the page, rendered again by jsdom's own hashchange, has filled in its chunk. */
+async function visit(hash) {
+  go(hash);
+  await frame();
+  await settle();
+}
+const TOC_PAGES = ['#/basics', '#/week/1', '#/week/1/prep', '#/r/lasagna'];
+createPlan('week', '2026-12-14', 'Неделя для содержания');
+const NO_TOC_PAGES = ['#/plans', '#/plan/' + byName('Неделя для содержания').id, '#/planner', '#/shop', '#/recipes', '#/r/lasagna/shop', '#/nowhere'];
+const tocShown = {};
+for (const hash of TOC_PAGES) {
+  await visit(hash);
+  tocShown[hash] = !tocToggle.hidden;
+}
+for (const hash of NO_TOC_PAGES) {
+  await visit('#/basics'); // the button was there on the page before
+  await visit(hash);
+  tocShown[hash] = !tocToggle.hidden;
+}
+expect(TOC_PAGES.every((h) => tocShown[h]) && NO_TOC_PAGES.every((h) => !tocShown[h]),
+  `the «Содержание» button shows on «Основы», a week's «Меню» and «Покупки и заготовки» and a recipe, and on no other page (${JSON.stringify(tocShown)})`);
+expect(tocToggle.parentNode === doc.querySelector('.topbar') && tocToggle === doc.querySelector('.topbar').lastElementChild &&
+  tocToggle.getAttribute('aria-label') === 'Содержание' && tocToggle.getAttribute('aria-controls') === 'toc-drawer' &&
+  tocToggle.getAttribute('aria-expanded') === 'false' && tocToggle.classList.contains('icon-btn') && /width: 44px/.test(rule('.icon-btn')) &&
+  /height: 44px/.test(rule('.icon-btn')) && /margin-left: auto/.test(rule('.toc-toggle')),
+  'the button stands at the right end of the top bar: an icon button of 44 px with its label «Содержание», aria-controls and aria-expanded');
+expect(!doc.querySelector('.page-view').contains(tocDrawer) && tocDrawer.hasAttribute('inert') &&
+  /\.toc-drawer \{ transition: none; \}/.test(css) && /@media print \{[^@]*\.toc-drawer[^{]*\{ display: none !important; \}/.test(css) &&
+  /\.content h2, \.content h3 \{ scroll-margin-top: calc\(var\(--topbar-h\)/.test(css),
+  'the drawer stands outside .page-view and is inert while closed; styles.css drops its slide with reduced motion, hides it in print and stops headings below the top bar');
+
+/**
+ * Lay the page out for the scroll-spy, which jsdom does not: element i of
+ * `els` stands `ys[i]` px down the page, the top bar ends at 52 px, and a
+ * rect is read against window.scrollY.
+ */
+function layOut(els, ys) {
+  els.forEach((el, i) => {
+    el.getBoundingClientRect = () => ({ top: ys[i] - window.scrollY, bottom: ys[i] - window.scrollY + 30, left: 0, right: 0, width: 0, height: 30 });
+  });
+  doc.querySelector('.topbar').getBoundingClientRect = () => ({ top: 0, bottom: 52, left: 0, right: 0, width: 0, height: 52 });
+}
+/** Scroll the page to `y` and let the spy's animation frame run. */
+async function scrollPage(y) {
+  window.scrollY = y;
+  window.dispatchEvent(new window.Event('scroll'));
+  await frame();
+}
+const tocLinks = () => [...doc.querySelectorAll('#toc-list .toc-link')];
+const topTexts = () => [...doc.querySelectorAll('#toc-list > li > .toc-link')].map((b) => b.textContent);
+/** The entries listed now: top-level ones and the subsections of the one sub-list shown. */
+const shownSubs = () => [...doc.querySelectorAll('#toc-list .toc-sub:not([hidden]) .toc-link')].map((b) => b.textContent);
+const activeTexts = () => tocLinks().filter((b) => b.classList.contains('active') && b.getAttribute('aria-current') === 'location').map((b) => b.textContent);
+/** The h3 headings between h2 `h` and the next h2. */
+const subsOf = (heads, h) => {
+  const from = heads.indexOf(h) + 1;
+  const to = heads.findIndex((x, i) => i >= from && x.tagName === 'H2');
+  return heads.slice(from, to < 0 ? heads.length : to).map((x) => x.textContent.trim());
+};
+
+await visit('#/basics');
+window.scrollY = 0;
+const heads = [...main.querySelectorAll('h2, h3')];
+const h2s = heads.filter((h) => h.tagName === 'H2');
+layOut(heads, heads.map((h, i) => 300 + i * 400));
+await scrollPage(0);
+const atTop = { tops: topTexts(), subs: shownSubs(), active: activeTexts() };
+const withSubs = h2s.filter((h) => subsOf(heads, h).length).slice(-1)[0]; // the last section with subsections
+const sub = heads[heads.indexOf(withSubs) + 2] || heads[heads.indexOf(withSubs) + 1];
+await scrollPage(300 + heads.indexOf(sub) * 400 - 60); // the subsection's top 8 px under the top bar's bottom (52 + 16 margin)
+const inSub = { subs: shownSubs(), active: activeTexts() };
+const plain = h2s.find((h) => !subsOf(heads, h).length && heads.indexOf(h) > 0);
+await scrollPage(300 + heads.indexOf(plain) * 400 - 20);
+const inPlain = { subs: shownSubs(), active: activeTexts() };
+await scrollPage(300 + heads.indexOf(plain) * 400 - 80); // the heading still 12 px below the spy line: the entry before it stays active
+const beforePlain = activeTexts();
+expect(h2s.length > 2 && atTop.tops.join('|') === h2s.map((h) => h.textContent.trim()).join('|') && !atTop.tops.includes(main.querySelector('h1').textContent) &&
+  !!main.querySelector('ol.toc') && tocLinks().length === heads.length,
+  `on «Основы» the entries are the page's ${h2s.length} h2 headings (not its h1 or its inline contents), each with its h3 subsections (${tocLinks().length} in all)`);
+expect(atTop.active.join('|') === h2s[0].textContent.trim() && atTop.subs.join('|') === subsOf(heads, h2s[0]).join('|'),
+  `at the top of the page the first section is active and only its ${atTop.subs.length} subsections are listed (${atTop.active})`);
+expect(inSub.active.join('|') === [withSubs, sub].map((h) => h.textContent.trim()).join('|') && inSub.subs.join('|') === subsOf(heads, withSubs).join('|'),
+  `scrolled to a subsection, it and its section are active, and only that section's subsections are listed (${inSub.active.join(' › ')}; ${inSub.subs.length} listed)`);
+expect(inPlain.active.join('|') === plain.textContent.trim() && !inPlain.subs.length && beforePlain.join('|') !== plain.textContent.trim(),
+  `scrolled to a section without subsections, it alone is active and no subsection is listed; 12 px short of the spy line it is not active yet (${inPlain.active}; before: ${beforePlain.join(' › ')})`);
+
+// Opening the drawer brings the active entry into view.
+await scrollPage(300 + heads.indexOf(plain) * 400 - 20);
+const activeLink = tocLinks().find((b) => b.textContent === plain.textContent.trim());
+const tocListEl = doc.getElementById('toc-list');
+Object.defineProperty(activeLink, 'offsetTop', { configurable: true, value: 2000 });
+Object.defineProperty(activeLink, 'offsetHeight', { configurable: true, value: 44 });
+Object.defineProperty(tocListEl, 'clientHeight', { configurable: true, value: 500 });
+tocListEl.scrollTop = 0;
+click(tocToggle);
+expect(tocOpen() && !tocDrawer.hasAttribute('inert') && tocToggle.getAttribute('aria-expanded') === 'true' && !doc.getElementById('scrim').hidden &&
+  tocListEl.scrollTop === 2000 - (500 - 44) / 2 && doc.getElementById('toc-page').textContent === 'Основы' && doc.getElementById('toc-heading').textContent === 'Содержание',
+  `the button opens «Содержание» over the scrim, headed by the page title, with its list scrolled to the active entry (scrollTop ${tocListEl.scrollTop})`);
+
+// A tap on an entry scrolls to its heading and closes the drawer, with no history entry and no change of the address.
+const scrolledTo = [];
+window.Element.prototype.scrollIntoView = function () {
+  scrolledTo.push(this);
+};
+const navEvents = [];
+const onNav = (e) => navEvents.push(e.type);
+window.addEventListener('hashchange', onNav);
+window.addEventListener('popstate', onNav);
+const hashBeforeTap = window.location.hash;
+const historyBefore = `${window.history.length} ${JSON.stringify(window.history.state)}`;
+click(tocLinks().find((b) => b.textContent === sub.textContent.trim()));
+await frame();
+await new Promise((resolve) => setTimeout(resolve, 20));
+expect(scrolledTo.length === 1 && scrolledTo[0] === sub && !tocOpen() && tocDrawer.hasAttribute('inert') && doc.getElementById('scrim').hidden &&
+  window.location.hash === hashBeforeTap && `${window.history.length} ${JSON.stringify(window.history.state)}` === historyBefore && !navEvents.length,
+  `a tap on an entry closes the drawer and scrolls to its heading, adding no history entry and leaving the address as it was (${window.location.hash}, ${historyBefore}, events: ${navEvents.join() || 'none'})`);
+window.removeEventListener('hashchange', onNav);
+window.removeEventListener('popstate', onNav);
+
+// One drawer at a time; the scrim, Escape and a route change close it.
+click(doc.getElementById('nav-toggle'));
+const menuFirst = menuOpen();
+click(tocToggle);
+const tocOverMenu = `${tocOpen()} ${menuOpen()} ${doc.getElementById('nav-toggle').getAttribute('aria-expanded')} ${doc.getElementById('scrim').hidden}`;
+click(doc.getElementById('nav-toggle'));
+const menuOverToc = `${menuOpen()} ${tocOpen()} ${tocToggle.getAttribute('aria-expanded')} ${tocDrawer.hasAttribute('inert')} ${doc.getElementById('scrim').hidden}`;
+expect(menuFirst && tocOverMenu === 'true false false false' && menuOverToc === 'true false false true false',
+  `opening «Содержание» closes the menu and the other way round, the scrim staying (toc over the menu: ${tocOverMenu}; menu over it: ${menuOverToc})`);
+click(doc.getElementById('scrim'));
+click(tocToggle);
+click(doc.getElementById('scrim'));
+const scrimClosed = !tocOpen() && !menuOpen() && doc.getElementById('scrim').hidden;
+click(tocToggle);
+doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+const escClosed = !tocOpen();
+click(tocToggle);
+const openBeforeRoute = tocOpen();
+await visit('#/week/1');
+expect(scrimClosed && escClosed && openBeforeRoute && !tocOpen() && !tocToggle.hidden && doc.getElementById('scrim').hidden,
+  `a tap on the scrim, Escape and a route change close «Содержание» (scrim ${scrimClosed}, Escape ${escClosed}, route ${!tocOpen()})`);
+
+// The week's menu: the days are the entries, a day's box is what the spy measures.
+const days = [...main.querySelectorAll('section.day')];
+layOut(days, days.map((d, i) => 400 + i * 300));
+await scrollPage(400 + 3 * 300 - 30);
+const dayActive = activeTexts();
+expect(topTexts().join('|') === days.map((d) => d.querySelector('h3').textContent.trim()).join('|') && !shownSubs().length &&
+  dayActive.join('|') === days[3].querySelector('h3').textContent.trim() && doc.getElementById('toc-page').textContent === 'Неделя 1 · Меню',
+  `on a week's menu the entries are its ${days.length} days, and the day scrolled to is active (${dayActive})`);
+
+// A swipe left closes the drawer following the finger, as it closes the menu; no swipe opens it.
+click(tocToggle);
+let tocMid = '';
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -30, -60), 100, () => {
+  tocMid = `${tocDrawer.style.transform} ${doc.body.classList.contains('toc-drag')} ${doc.getElementById('sidebar').style.transform || 'none'} ${doc.body.classList.contains('drawer-drag')}`;
+});
+const tocSprang = tocOpen() && tocDrawer.style.transform === '' && !doc.body.classList.contains('toc-drag');
+await drag(doc.getElementById('scrim'), dragX(x0 + 300, -50, -100, -150), 100);
+const tocDragClosed = !tocOpen() && tocDrawer.style.transform === '' && !menuOpen();
+click(tocToggle);
+swipeOn(doc.getElementById('scrim'), [x0 + 300, 300], [x0 + 100, 305]);
+expect(tocMid === 'translateX(-60px) true none false' && tocSprang && tocDragClosed && !tocOpen() && !menuOpen(),
+  `a drag left moves «Содержание» with the finger and not the menu (${tocMid}), springs back open under 35 %, closes past it; a quick swipe left closes it too`);
+const backsBeforeSwipes = tocBacks;
+swipeOn(main, [x0 + 10, 300], [x0 + 160, 310]);
+const swipeOpensMenu = menuOpen() && !tocOpen();
+click(doc.getElementById('scrim'));
+swipeOn(main, [edge, 300], [edge + 150, 310]);
+expect(swipeOpensMenu && tocBacks === backsBeforeSwipes + 1 && !tocOpen() && !menuOpen(),
+  `with «Содержание» closed a swipe right still opens the menu, and from the 20 px strip still goes back; neither opens «Содержание» (${tocBacks - backsBeforeSwipes} back)`);
+
+// The page copies of the «back» swipe hold no live drawer and no id.
+await boot();
+window.history.back = () => {};
+await visit('#/basics');
+click(doc.getElementById('toc-toggle'));
+await visit('#/r/lasagna');
+let tocCopy = null;
+await drag(main, dragX(edge, 100, 200), 100, () => {
+  const under = doc.querySelector('.page-under');
+  tocCopy = under && {
+    title: under.querySelector('.topbar-title').textContent,
+    drawers: under.querySelectorAll('.toc-drawer, .toc-list').length,
+    ids: under.querySelectorAll('[id]').length,
+    live: doc.querySelectorAll('#toc-drawer, #toc-toggle, #toc-list').length,
+  };
+});
+await until(() => !doc.body.classList.contains('page-drag') && !doc.querySelector('.page-under'), 'the page at rest');
+expect(tocCopy && tocCopy.title === 'Основы' && tocCopy.drawers === 0 && tocCopy.ids === 0 && tocCopy.live === 3 && !doc.body.classList.contains('toc-open'),
+  `the kept copy of a page left with «Содержание» open holds no drawer and no id; the live drawer, its button and list stay single (${JSON.stringify(tocCopy)})`);
 
 // ------------------------------------------------------------ data files: split, manifest, checks on loading
 const sha256 = (buf) => nodeCrypto.createHash('sha256').update(buf).digest('hex');
