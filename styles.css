@@ -107,7 +107,7 @@ li { margin: 0.2em 0; }
 
 .layout { display: flex; min-height: calc(100vh - var(--topbar-h)); }
 
-/* The menu, and «Содержание» (.toc-drawer), which is a drawer on every screen and looks the same. */
+/* The menu, and «Содержание» (.toc-drawer), which is a drawer on every screen and looks the same, mirrored at the right edge. */
 .sidebar, .toc-drawer {
   position: fixed;
   z-index: 30;
@@ -124,6 +124,14 @@ li { margin: 0.2em 0; }
   border-right: 1px solid var(--line);
   transform: translateX(-105%);
   transition: transform 0.2s ease;
+}
+.toc-drawer {
+  left: auto;
+  right: 0;
+  padding: calc(12px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 0 8px;
+  border-right: 0;
+  border-left: 1px solid var(--line);
+  transform: translateX(105%);
 }
 body.nav-open .sidebar, body.toc-open .toc-drawer { transform: none; box-shadow: 0 0 24px rgba(0, 0, 0, 0.25); }
 /* A drag moves the drawer with the finger (inline transform, app.js); the transition runs again on release. */

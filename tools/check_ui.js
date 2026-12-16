@@ -31,9 +31,15 @@
  * subsections under the active section only; the active entry following a
  * simulated scroll, the open list scrolled to it; a tap scrolling to the
  * heading with no history entry or hash change and closing the drawer; one
- * drawer at a time; the scrim, Escape, a route change and a drag left
- * closing it; a swipe right still opening the menu or going back; no drawer
- * and no id in the kept page copy), the
+ * drawer at a time; the scrim, Escape and a route change closing it; the
+ * drawer at the right edge, a drag right moving it right and closing it,
+ * from the middle and from the left strip alike, as do a fling and a quick
+ * swipe, with the menu, the page and history.back untouched during and
+ * after; a touch in the right strip dragging it too; a swipe left doing
+ * nothing while it is open; the left strip claimed while it is open, also
+ * on the first page of a visit; reduced motion; once it has closed, a swipe
+ * right opening the menu or going back again; no drawer and no id in the
+ * kept page copy), the
  * «×» of every search field,
  * checks that the list, its shared
  * text and every recipe page show decimals rather than fraction glyphs, checks
@@ -1901,26 +1907,130 @@ expect(topTexts().join('|') === days.map((d) => d.querySelector('h3').textConten
   dayActive.join('|') === days[3].querySelector('h3').textContent.trim() && doc.getElementById('toc-page').textContent === 'Неделя 1 · Меню',
   `on a week's menu the entries are its ${days.length} days, and the day scrolled to is active (${dayActive})`);
 
-// A swipe left closes the drawer following the finger, as it closes the menu; no swipe opens it.
+// The drawer stands at the right edge; a swipe right closes it following the finger, mirroring the menu; no swipe opens it.
+const tocOwnRule = (css.match(/\n\.toc-drawer \{([^}]*)\}/) || ['', ''])[1];
+expect(/left: auto/.test(tocOwnRule) && /right: 0/.test(tocOwnRule) && /transform: translateX\(105%\)/.test(tocOwnRule) &&
+  /border-left: 1px solid/.test(tocOwnRule) && /padding: [^;]*env\(safe-area-inset-right\)[^;]* 0 8px;/.test(tocOwnRule) &&
+  /transform: translateX\(-105%\)/.test(rule('.sidebar')),
+  'styles.css puts «Содержание» at the right edge: right: 0, closed off screen to the right (translateX(105%)), its border on the left, the right safe area in its padding; the menu stays at the left');
+const scrimEl = doc.getElementById('scrim');
+const tocSidebar = doc.getElementById('sidebar');
+/** Everything a touch may not change while it closes «Содержание»: the menu, its drag, the page and its «back» layer. */
+const untouched = () => !menuOpen() && tocSidebar.style.transform === '' && !doc.body.classList.contains('drawer-drag') &&
+  !doc.body.classList.contains('page-drag') && doc.querySelector('.page-view').style.transform === '' && !doc.querySelector('.page-under');
+const tocState = () => `open ${tocOpen()}, drawer «${tocDrawer.style.transform}», menu ${menuOpen()}, sidebar «${tocSidebar.style.transform}», ` +
+  `page «${doc.querySelector('.page-view').style.transform}», backs ${tocBacks}`;
+const backsAtTocSwipes = tocBacks;
 click(tocToggle);
 let tocMid = '';
-await drag(doc.getElementById('scrim'), dragX(x0 + 300, -30, -60), 100, () => {
-  tocMid = `${tocDrawer.style.transform} ${doc.body.classList.contains('toc-drag')} ${doc.getElementById('sidebar').style.transform || 'none'} ${doc.body.classList.contains('drawer-drag')}`;
+let midQuiet = false;
+await drag(scrimEl, dragX(500, 30, 60), 100, () => {
+  tocMid = `${tocDrawer.style.transform} ${doc.body.classList.contains('toc-drag')}`;
+  midQuiet = untouched();
 });
-const tocSprang = tocOpen() && tocDrawer.style.transform === '' && !doc.body.classList.contains('toc-drag');
-await drag(doc.getElementById('scrim'), dragX(x0 + 300, -50, -100, -150), 100);
-const tocDragClosed = !tocOpen() && tocDrawer.style.transform === '' && !menuOpen();
+const tocSprang = tocOpen() && tocDrawer.style.transform === '' && !doc.body.classList.contains('toc-drag') && untouched();
+let farMid = '';
+await drag(scrimEl, dragX(500, 50, 100, 150), 100, () => {
+  farMid = `${tocDrawer.style.transform} ${untouched()}`;
+});
+const tocDragClosed = !tocOpen() && tocDrawer.style.transform === '' && untouched();
 click(tocToggle);
-swipeOn(doc.getElementById('scrim'), [x0 + 300, 300], [x0 + 100, 305]);
-expect(tocMid === 'translateX(-60px) true none false' && tocSprang && tocDragClosed && !tocOpen() && !menuOpen(),
-  `a drag left moves «Содержание» with the finger and not the menu (${tocMid}), springs back open under 35 %, closes past it; a quick swipe left closes it too`);
+swipeOn(scrimEl, [500, 300], [700, 305]);
+expect(tocMid === 'translateX(60px) true' && midQuiet && tocSprang && farMid === 'translateX(150px) true' && tocDragClosed &&
+  !tocOpen() && untouched() && tocBacks === backsAtTocSwipes,
+  `a drag right from the middle moves «Содержание» right with the finger (${tocMid}) and nothing else, springs back open under 35 %, closes past it ` +
+  `with the menu closed and untouched during (${farMid}) and after; a quick swipe right closes it too (${tocState()})`);
+
+// From the left 20 px strip a swipe right only closes it: claimed from the system's swipe «back», no history.back, no page drag.
+click(tocToggle);
+let stripMid = '';
+let stripQuiet = false;
+await drag(scrimEl, dragX(edge, 40, 120, 200), 100, () => {
+  stripMid = tocDrawer.style.transform;
+  stripQuiet = untouched();
+});
+const stripClosed = !tocOpen() && untouched() && tocBacks === backsAtTocSwipes;
+click(tocToggle);
+swipeOn(scrimEl, [edge, 300], [edge + 150, 305]);
+expect(stripMid === 'translateX(200px)' && stripQuiet && stripClosed && !tocOpen() && untouched() && tocBacks === backsAtTocSwipes,
+  `a drag right from the left 20 px strip closes «Содержание» (mid-drag «${stripMid}»), going neither back nor to the menu, the page never dragged; so does a quick swipe there (${tocState()})`);
+
+// A fling right closes it, from the middle and from the strip; a touch in the claimed right strip drags it too.
+click(tocToggle);
+await drag(scrimEl, dragX(500, 15, 35, 50), 16);
+const flungMiddle = !tocOpen() && untouched();
+click(tocToggle);
+await drag(scrimEl, dragX(edge, 15, 35, 50), 16);
+const flungStrip = !tocOpen() && untouched();
+click(tocToggle);
+let rightStripMid = '';
+let rightStripClaimed = false;
+await drag(scrimEl, [[RIGHT - 20, 300], [RIGHT - 8, 302], [RIGHT - 2, 302]], 100, () => {
+  rightStripMid = `${tocDrawer.style.transform} ${untouched()}`;
+});
+const rightStripBack = tocOpen() && tocDrawer.style.transform === '';
+rightStripClaimed = claimedAt(scrimEl, RIGHT - 8);
+click(scrimEl);
+expect(flungMiddle && flungStrip && rightStripMid === 'translateX(18px) true' && rightStripBack && rightStripClaimed && !tocOpen() && untouched() &&
+  tocBacks === backsAtTocSwipes,
+  `a 50 px fling right closes «Содержание» short of 35 %, from the middle (${flungMiddle}) and from the left strip (${flungStrip}), the menu staying closed; ` +
+  `a touch in the claimed right strip drags it right too (${rightStripMid}) and, short, it springs back (${tocState()})`);
+
+// A swipe left while it is open does nothing at all.
+click(tocToggle);
+let leftMid = '';
+await drag(scrimEl, dragX(700, -40, -120, -200), 100, () => {
+  leftMid = `${tocDrawer.style.transform}|${doc.body.classList.contains('toc-drag')}|${untouched()}`;
+});
+await drag(scrimEl, dragX(700, -15, -35, -50), 16);
+swipeOn(scrimEl, [700, 300], [400, 305]);
+await drag(scrimEl, dragX(RIGHT - 8, -50, -100, -150), 100);
+expect(leftMid === '|false|true' && tocOpen() && tocDrawer.style.transform === '' && untouched() && tocBacks === backsAtTocSwipes,
+  `with «Содержание» open a swipe left — a drag, a fling, a quick swipe, a drag from the right strip — neither moves nor closes it and opens nothing (mid-drag «${leftMid}»; ${tocState()})`);
+
+// Closed by a swipe right, the next touch is a gesture of its own again.
+swipeOn(scrimEl, [500, 300], [700, 305]);
+const closedBySwipe = !tocOpen() && untouched();
 const backsBeforeSwipes = tocBacks;
 swipeOn(main, [x0 + 10, 300], [x0 + 160, 310]);
 const swipeOpensMenu = menuOpen() && !tocOpen();
 click(doc.getElementById('scrim'));
 swipeOn(main, [edge, 300], [edge + 150, 310]);
-expect(swipeOpensMenu && tocBacks === backsBeforeSwipes + 1 && !tocOpen() && !menuOpen(),
-  `with «Содержание» closed a swipe right still opens the menu, and from the 20 px strip still goes back; neither opens «Содержание» (${tocBacks - backsBeforeSwipes} back)`);
+expect(closedBySwipe && swipeOpensMenu && tocBacks === backsBeforeSwipes + 1 && !tocOpen() && !menuOpen(),
+  `after a swipe right closed «Содержание», the next swipe right opens the menu as usual, and from the 20 px strip goes back; neither opens «Содержание» (${tocBacks - backsBeforeSwipes} back)`);
+
+// On the first page of a visit the left strip is claimed while «Содержание» is open, so no system «back» starts under its closing swipe.
+await boot({}, null, { history: { hash: '#/basics', state: null } });
+await settle();
+const firstStripOpen = (() => {
+  click(doc.getElementById('toc-toggle'));
+  const claimedOpen = claimedAt(doc.getElementById('scrim'), 8);
+  click(doc.getElementById('scrim'));
+  return claimedOpen;
+})();
+const firstStripClosed = claimedAt(main, 8);
+expect(firstStripOpen && !firstStripClosed,
+  `on the first page of a visit a touch in the left strip is claimed while «Содержание» is open (${firstStripOpen}) and left to the browser while it is closed (${firstStripClosed})`);
+
+// Reduced motion: nothing follows the finger, a quick swipe right closes it at once, a swipe left does nothing.
+await boot({}, null, { reducedMotion: true });
+let calmBacksToc = 0;
+window.history.back = () => {
+  calmBacksToc += 1;
+};
+await visit('#/basics');
+click(doc.getElementById('toc-toggle'));
+const calmScrim = doc.getElementById('scrim');
+let calmMid = '';
+await drag(calmScrim, dragX(500, -40, -80, -120), 50);
+const calmLeftKept = doc.body.classList.contains('toc-open');
+await drag(calmScrim, dragX(edge, 40, 80, 120), 50, () => {
+  calmMid = `${doc.getElementById('toc-drawer').style.transform}${doc.body.classList.contains('toc-drag')}`;
+});
+expect(calmLeftKept && calmMid === 'false' && !doc.body.classList.contains('toc-open') && !menuOpen() && !calmBacksToc &&
+  doc.getElementById('sidebar').style.transform === '',
+  `reduced motion: a quick swipe left leaves «Содержание» open, a quick swipe right from the left strip closes it at once without following the finger, ` +
+  `opening nothing and going nowhere (mid «${calmMid}», ${calmBacksToc} back)`);
 
 // The page copies of the «back» swipe hold no live drawer and no id.
 await boot();

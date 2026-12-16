@@ -400,10 +400,14 @@ window.CookbookApp = true;
    * Horizontal swipes on a touch screen. A swipe right that starts within
    * BACK_EDGE_PX of the left edge (past the safe area of a notch) goes back
    * to the previous page of the app; one that starts further right opens the
-   * menu (narrow screens, where it is a drawer), and a swipe left closes it —
-   * or «Содержание», the other drawer, which no swipe opens. A swipe left
-   * with both drawers closed does nothing: the site never goes forward.
-   * Touches on fields, inside something that scrolls sideways, or
+   * menu (narrow screens, where it is a drawer), and a swipe left closes it.
+   * «Содержание», the other drawer, stands at the right edge, no swipe opens
+   * it, and while it is open a touch anywhere can only close it: a swipe
+   * right closes it — from the «back» strip too, which it claims then even
+   * on the first page of a visit — and a swipe left does nothing; it goes
+   * neither back nor to the menu, and the next touch is a gesture of its
+   * own. A swipe left with both drawers closed does nothing: the site never
+   * goes forward. Touches on fields, inside something that scrolls sideways, or
    * while the picker, a dialog or the update screen is up are left to the
    * page.
    *
@@ -416,8 +420,8 @@ window.CookbookApp = true;
    * uncovered the page under it, and WebKit may keep that stale picture on
    * screen for up to 3 s. A touch whose touchstart is cancelled starts
    * neither, so claimEdge claims a touch in the «back» strip while a page of
-   * the site stands behind, and a touch in the strip of the same width along
-   * the right edge always (the site cannot tell whether a forward entry
+   * the site stands behind or «Содержание» is open, and a touch in the strip
+   * of the same width along the right edge always (the site cannot tell whether a forward entry
    * exists): the site has no «forward» swipe, the system's included. That
    * also cancels the touch's click and its scroll, and a claimed touch that
    * ends where it started is clicked by hand (clickClaimed). A touch in the
@@ -425,10 +429,10 @@ window.CookbookApp = true;
    * drawer.
    *
    * The menu follows the finger: once a touch has moved LOCK_PX and mostly
-   * sideways in the menu's direction, it is a drag — the sidebar moves with
-   * the finger (one transform per animation frame, no transition) and on
-   * release slides on to open or closed — «Содержание» is closed the same
-   * way: open past MENU_SHARE of its width
+   * sideways in the gesture's direction (`dir`), it is a drag — the sidebar
+   * moves with the finger (one transform per animation frame, no transition)
+   * and on release slides on to open or closed — «Содержание» is closed the
+   * same way, mirrored: done past MENU_SHARE of its width
    * or after a fling (FLING_PX_MS), else back. A touch that moves mostly
    * vertically first is a scroll and stays one. With reduced motion nothing
    * follows the finger: a quick, mostly horizontal swipe (SWIPE_MIN_PX
@@ -486,6 +490,7 @@ window.CookbookApp = true;
    * The current one-finger touch: where and when it started, the gesture it
    * can become (`mode`: 'menu' opens, 'close' closes, 'back' goes back),
    * the drawer it opens or closes (`panel`: the open one, else the menu),
+   * the direction the finger moves in for it (`dir`: 1 right, -1 left),
    * whether it is a drag yet (`locked`), or a scroll (`dropped`), the latest
    * sideways move `dx`, recent positions for the release speed, the
    * pending animation frame and navCount when it began.
@@ -618,6 +623,10 @@ window.CookbookApp = true;
       return;
     }
     var w = drawerWidth(s.panel);
+    if (s.panel === tocDrawer) { // at the right edge: closing moves it right, off screen
+      s.panel.style.transform = 'translateX(' + Math.max(0, Math.min(w, s.dx)) + 'px)';
+      return;
+    }
     var pos = Math.max(0, Math.min(w, (s.mode === 'close' ? w : 0) + s.dx));
     s.panel.style.transform = 'translateX(' + (pos - w) + 'px)';
   }
@@ -646,7 +655,7 @@ window.CookbookApp = true;
     var dy = e.touches[0].clientY - s.y;
     if (!s.locked) {
       if (Math.abs(dx) < LOCK_PX && Math.abs(dy) < LOCK_PX) return;
-      if (Math.abs(dx) <= 2 * Math.abs(dy) || (dx > 0) === (s.mode === 'close')) {
+      if (Math.abs(dx) <= 2 * Math.abs(dy) || (dx > 0) !== (s.dir > 0)) {
         s.dropped = true;
         stopDragMoves();
         return;
@@ -673,7 +682,7 @@ window.CookbookApp = true;
   /** Release of a drag: the panel slides on to the end the finger was heading for, or back. */
   function finishDrag(s, dx, speed) {
     if (s.frame) window.cancelAnimationFrame(s.frame);
-    var sign = s.mode === 'close' ? -1 : 1; // the gesture's direction
+    var sign = s.dir;
     var span = s.mode === 'back' ? BACK_SHARE * window.innerWidth : MENU_SHARE * drawerWidth(s.panel);
     var done = Math.abs(speed) >= FLING_PX_MS ? sign * speed > 0 && sign * dx >= FLING_MIN_PX : sign * dx >= span;
     if (s.mode !== 'back') {
@@ -695,7 +704,7 @@ window.CookbookApp = true;
   function quickSwipe(s, dx, dy, ms) {
     if (Math.abs(dx) < SWIPE_MIN_PX || Math.abs(dx) <= 2 * Math.abs(dy) || ms > SWIPE_MAX_MS) return;
     if (s.mode === 'close') {
-      if (dx < 0) showPanel(s.panel, false);
+      if (dx * s.dir > 0) showPanel(s.panel, false);
     } else if (s.mode === 'back') {
       if (dx > 0) goBack(s);
     } else if (dx > 0) {
@@ -749,17 +758,20 @@ window.CookbookApp = true;
 
   /**
    * Cancel the touchstart `e` of a touch in the «back» strip while a page of
-   * the site stands behind, so that iOS does not start its own swipe «back»
-   * as well, and of a touch in the right strip always, so that it starts no
-   * swipe «forward». Touches on a field or in something that scrolls
-   * sideways are left to the browser, as is a touch in the «back» strip on
-   * the first page of a visit, where the system has no page of the site to
-   * go back to. Returns whether the touch was claimed.
+   * the site stands behind or «Содержание» is open, so that iOS does not
+   * start its own swipe «back» as well — a swipe right there only closes
+   * «Содержание» — and of a touch in the right strip always, so that it
+   * starts no swipe «forward». Touches on a field or in something that
+   * scrolls sideways are left to the browser, as is a touch in the «back»
+   * strip on the first page of a visit with «Содержание» closed, where the
+   * system has no page of the site to go back to. Returns whether the touch
+   * was claimed.
    */
   function claimEdge(e) {
     if (e.touches.length !== 1 || !e.cancelable) return false;
     var x = e.touches[0].clientX;
-    if (!(inBackStrip(x) && navDepth > 0) && !inForwardStrip(x)) return false;
+    var behind = navDepth > 0 || document.body.classList.contains('toc-open');
+    if (!(inBackStrip(x) && behind) && !inForwardStrip(x)) return false;
     var target = e.target;
     if ((target.closest && target.closest(FIELDS)) || scrollsSideways(target)) return false;
     e.preventDefault();
@@ -786,7 +798,8 @@ window.CookbookApp = true;
     var open = document.body.classList.contains('nav-open') ? sidebar : document.body.classList.contains('toc-open') ? tocDrawer : null;
     var mode = open ? 'close' : inBackStrip(x) ? 'back' : wide.matches || inForwardStrip(x) ? null : 'menu';
     if (!mode) return;
-    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, panel: open || sidebar, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
+    var dir = open === sidebar ? -1 : 1; // the menu closes to the left; «Содержание», at the right edge, to the right
+    swipe = { x: x, y: e.touches[0].clientY, at: e.timeStamp, mode: mode, panel: open || sidebar, dir: dir, locked: false, dropped: false, dx: 0, samples: [{ x: x, t: e.timeStamp }], frame: 0, navCount: navCount };
     if (draggable(mode)) document.addEventListener('touchmove', onDragMove, { passive: false });
   }, { passive: false }); // claimEdge cancels it
 
